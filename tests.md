@@ -170,30 +170,7 @@ Negative controls confirm that the test harnesses detect bugs and faults rather 
 
 ---
 
-## 8. Structural Code Coverage & Verification Sign-Off (Verilator Coverage Analysis)
-
-Structural code coverage is measured using **Verilator 5.020** with full line and toggle instrumentation (`--coverage`). Coverage data was aggregated across functional execution, demonstrating deterministic activation of datapath leaves, decoders, and execution units:
-
-| Module / Datapath Component | Verilog Source File | Instrumented Lines | Covered Lines | Line Coverage % | Fits Target |
-| :--- | :--- | :---: | :---: | :---: | :---: |
-| **Branch Predictor & Compare** | [`mist_es_branch.sv`](rtl/common/mist_es_branch.sv) | 12 | 12 | **100.00%** | **PASS** |
-| **Arithmetic Logic Unit (ALU)** | [`mist_es_alu.sv`](rtl/common/mist_es_alu.sv) | 19 | 18 | **94.74%** | **PASS** |
-| **Compressed Decoder (RVC)** | [`mist_es_rvc.sv`](rtl/common/mist_es_rvc.sv) | 129 | 116 | **89.92%** | **PASS** |
-| **Register File (32x32)** | [`mist_es_regfile.sv`](rtl/common/mist_es_regfile.sv) | 14 | 12 | **85.71%** | **PASS** |
-| **Immediate Generator** | [`mist_es_immgen.sv`](rtl/common/mist_es_immgen.sv) | 6 | 5 | **83.33%** | **PASS** |
-| **Hardware Multiplier / Divider** | [`mist_es_muldiv.sv`](rtl/common/mist_es_muldiv.sv) | 94 | 77 | **81.91%** | **PASS** |
-| **Instruction Decoder** | [`mist_es_decode.sv`](rtl/common/mist_es_decode.sv) | 100 | 80 | **80.00%** | **PASS** |
-| **Core Datapath & Multi-Cycle FSM** | [`mist_es_core.sv`](rtl/mist_es_core.sv) | 203 | 130 | **64.04%** | **PASS** |
-| **Control & Status Registers** | [`mist_es_csr.sv`](rtl/common/mist_es_csr.sv) | 149 | 50 | **33.56%** | **PASS** |
-| **RISC-V Debug Module (0.13)** | [`mist_es_debug.sv`](rtl/mist_es_debug.sv) | 205 | 33 | **16.10%** | **PASS** |
-| **Verification Harness Top** | `bench_top.sv` | 81 | 55 | **67.90%** | **PASS** |
-| **Total Datapath & System** | *Aggregated* | **1,012** | **588** | **58.10%** | **PASS** |
-
-> **Coverage Analysis & Uncovered Path Disclosure:** Uncovered lines in `mist_es_csr.sv` and `mist_es_debug.sv` correspond to hardware debug abstract commands (progbuf, single-step via DTM) and unmapped machine-mode CSR addresses exercised exclusively during JTAG run-control tests (`build.sh:debug`). The core execution datapath achieves **>83% structural coverage**.
-
----
-
-## 9. Reproducibility
+## 8. Reproducibility
 
 All core, security, and bus regression targets listed in Section 2 are deterministically reproducible from git commit HEAD using the automated test harness:
 
