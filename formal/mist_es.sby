@@ -1,0 +1,35 @@
+[options]
+mode bmc
+depth 30
+
+[engines]
+smtbmc z3
+
+[script]
+read -formal -sv -DRISCV_FORMAL -Irtl/common -Irtl rtl/common/mist_es_pkg.sv
+read -formal -sv -DRISCV_FORMAL -Irtl/common -Irtl rtl/common/mist_es_alu.sv
+read -formal -sv -DRISCV_FORMAL -Irtl/common -Irtl rtl/common/mist_es_regfile.sv
+read -formal -sv -DRISCV_FORMAL -Irtl/common -Irtl rtl/common/mist_es_muldiv.sv
+read -formal -sv -DRISCV_FORMAL -Irtl/common -Irtl rtl/common/mist_es_csr.sv
+read -formal -sv -DRISCV_FORMAL -Irtl/common -Irtl rtl/common/mist_es_rvc.sv
+read -formal -sv -DRISCV_FORMAL -Irtl/common -Irtl rtl/common/mist_es_immgen.sv
+read -formal -sv -DRISCV_FORMAL -Irtl/common -Irtl rtl/common/mist_es_branch.sv
+read -formal -sv -DRISCV_FORMAL -Irtl/common -Irtl rtl/common/mist_es_decode.sv
+read -formal -sv -DRISCV_FORMAL -Irtl/common -Irtl rtl/common/mist_es_pmp.sv
+read -formal -sv -DRISCV_FORMAL -Irtl/common -Irtl rtl/mist_es_core.sv
+read -formal -sv -DRISCV_FORMAL -Irtl/common -Irtl formal/mist_es_rvfi_formal.sv
+prep -top mist_es_rvfi_formal
+
+[files]
+rtl/common/mist_es_pkg.sv
+rtl/common/mist_es_alu.sv
+rtl/common/mist_es_regfile.sv
+rtl/common/mist_es_muldiv.sv
+rtl/common/mist_es_csr.sv
+rtl/common/mist_es_rvc.sv
+rtl/common/mist_es_immgen.sv
+rtl/common/mist_es_branch.sv
+rtl/common/mist_es_decode.sv
+rtl/common/mist_es_pmp.sv
+rtl/mist_es_core.sv
+formal/mist_es_rvfi_formal.sv

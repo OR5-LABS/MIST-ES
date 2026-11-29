@@ -1,5 +1,8 @@
 # simulation artifacts
 sim/
+sim_build/
+results.xml
+*.dat
 programs/build/*.hex
 programs/build/*.bin
 programs/build/*.elf
