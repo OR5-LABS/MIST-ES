@@ -18,6 +18,21 @@ build_cov() {
   verilator $VFLAGS --Mdir "$COVDIR/${name}_obj" -o "../tb_${name}" -I"$C" -I"$R" "$@" > /dev/null
 }
 
+# Ensure all standard regression hexes are built
+./tests/run_tests.sh > /dev/null
+
+# Run Layer 1 (cocotb) & Layer 2 (constrained-random RV32IM + golden co-sim) if available
+if python3 -c "import cocotb" &>/dev/null; then
+  echo "[COV] Running cocotb suite..."
+  make -C dv/cocotb VLT_VERSION=5.049 > /dev/null
+  [ -f sim/cov_cocotb.dat ] && cp sim/cov_cocotb.dat "$COVDIR/dats/cocotb.dat"
+fi
+echo "[COV] Running constrained-random RV32IM + golden co-sim (10 seeds)..."
+python3 dv/riscv_dv/gen_and_cosim.py --seeds 10 > /dev/null
+for f in sim/cov_rand_*.dat; do
+  [ -f "$f" ] && cp "$f" "$COVDIR/dats/"
+done
+
 # Assemble coverage-closure assembly test
 GCC=$(command -v riscv-none-elf-gcc || command -v riscv64-unknown-elf-gcc)
 OBJCOPY=$(command -v riscv-none-elf-objcopy || command -v riscv64-unknown-elf-objcopy)

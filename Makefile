@@ -1,6 +1,6 @@
 # Makefile -- top-level entry point for MIST-ES workflows
 
-.PHONY: formal all sim cosim rvfi debug pmp epmp upriv mml ecc axil fpga test clean help arch
+.PHONY: formal all sim cosim rvfi debug pmp epmp upriv mml ecc axil fpga test clean help arch cocotb rand-cosim coverage
 
 all: sim
 
@@ -45,6 +45,16 @@ test:
 
 formal:
 	./formal/run_formal.sh
+
+cocotb:
+	mkdir -p sim
+	$(MAKE) -C dv/cocotb VLT_VERSION=5.049
+
+rand-cosim:
+	python3 dv/riscv_dv/gen_and_cosim.py --seeds 10
+
+coverage:
+	./tests/run_coverage.sh
 
 clean:
 	./build.sh clean
