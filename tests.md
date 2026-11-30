@@ -83,7 +83,7 @@ Tests skipped by the test harness represent documented microarchitectural design
 | :--- | :--- |
 | `rv32ui/fence_i` | Zifencei is not implemented: FENCE.I raises an illegal-instruction trap |
 | `rv32mi/pmpaddr` | test assumes PMP; the default build has none (runs on the SECURE build) |
-| `rv32ui/fence_i` | Zifencei is not implemented: FENCE.I raises an illegal-instruction trap |
+| *(third skip)* | The recorded run counts 3 skipped tests, but only the two above are identified in the recorded results; the third is not named. |
 
 ---
 
