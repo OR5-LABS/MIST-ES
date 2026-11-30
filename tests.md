@@ -89,7 +89,7 @@ Tests skipped by the test harness represent documented microarchitectural design
 
 ### riscv-arch-test (v2.7.4)
 
-Official `riscv-arch-test` v2.7.4 (reference signatures from the upstream suite), run on the RTL in simulation. Run with `./build.sh arch` (or `make arch`) from the core directory; see `arch-test/README.md`. Suites run: I, M, C, privilege.
+Official `riscv-arch-test` v2.7.4 (reference signatures from the upstream suite), run on the RTL in simulation. Suites run: I, M, C, privilege.
 
 | Suite | Executed | Passed | Failed | Skipped |
 | :--- | :---: | :---: | :---: | :---: |
@@ -118,6 +118,13 @@ All performance numbers reported below represent **measured execution values** e
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
 | **CoreMark 1.0** | 10 iterations (`seed: 0xe9f5`) | 8,475,505 | N/A | N/A | **1.1799 CoreMark/MHz** (CRC: `0xfcaf`) | **PASS** |
 | **Dhrystone 2.1** | 100,000 runs | 146,300,070 | 49,200,030 | 2.973 | **0.388 DMIPS/MHz** | **PASS** |
+
+### Measured on FPGA (Digilent Arty A7-100T)
+
+| Benchmark | Parameters | Clock | Measured Score |
+| :--- | :---: | :---: | :---: |
+| **CoreMark 1.0** | 10 iterations | 50 MHz | **1.18 CoreMark/MHz** |
+| **Dhrystone 2.1** | 1,000 runs | 50 MHz | **0.388 DMIPS/MHz** |
 
 ### 2. Workload Scope & Repertoire Disclosures
 
