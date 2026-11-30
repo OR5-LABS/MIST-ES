@@ -148,7 +148,7 @@ All performance numbers reported below represent **measured execution values** e
 | **Load (`LW`, `LH`, `LB`, aligned)** | `S_FETCH` → `S_EXEC` → `S_LOAD` | `3 cyc` | `+1 cyc` (`S_LOAD2`) if crossing word boundary | **PASS** |
 | **Store (`SW`, `SH`, `SB`, aligned)** | `S_FETCH` → `S_EXEC` | `2 cyc` | `+1 cyc` (`S_STORE2`) if crossing word boundary | **PASS** |
 | **CSR Read / Write (`Zicsr`)** | `S_FETCH` → `S_EXEC` | `2 cyc` | Direct CSR update and writeback in `S_EXEC` | **PASS** |
-| **Hardware Multiply / Divide (`RV32M`)** | `S_FETCH` → `S_EXEC` → `S_MD` | `34 cyc` | Iterative 32-cycle serial `mist_es_muldiv` engine | **PASS** |
+| **Hardware Multiply / Divide (`RV32M`)** | `S_FETCH` → `S_EXEC` → `S_MD` | `34 cyc` | `mist_es_muldiv`: MUL uses a single-cycle latched 64-bit product (DSP48E1); DIV/REM is an iterative 32-step shift-subtract plus a sign-fixup cycle (the 34 cyc figure is the observed value) | **PASS** |
 | **Unaligned 32-bit RVI Fetch** | `+S_FETCH2` | `+1 cyc` | Hardware two-beat fetch for halfword-aligned 32-bit opcodes | **PASS** |
 
 ### Microarchitectural Disclosures
