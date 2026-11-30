@@ -66,7 +66,7 @@ Measured on FPGA  **Arty A7-100T**.
 | **CoreMark 1.0** (1,000 iter) | **1.18 CoreMark/MHz** |
 | **Dhrystone 2.1** (100,000 runs) | **0.388 DMIPS/MHz**|
 
-Detailed results, compiler flags, and methodology: **[benchmark.md](benchmark.md)**
+Detailed results: **[tests.md](tests.md)**
 
 ---
 
@@ -144,7 +144,6 @@ MIST-ES/
 ├── Makefile                    top-level build & test entry point
 ├── build.sh                    fine-grained simulation & test driver
 ├── tests.md                    comprehensive verification & test report
-├── benchmark.md                detailed performance benchmarks (CoreMark, Dhrystone)
 ├── rtl/
 │   ├── mist_es_core.sv         multi-cycle datapath & control FSM
 │   ├── mist_es_soc.sv          minimal SoC wrapper (IMEM, DRAM, CLINT, tohost)
