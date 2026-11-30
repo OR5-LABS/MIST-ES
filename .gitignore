@@ -22,7 +22,6 @@ site/
 
 # Legacy flat documentation files (superseded by structured docs subdirectories)
 docs/architecture.md
-docs/benchmarks.md
 docs/bus-integration.md
 docs/csrs.md
 docs/debug.md
@@ -67,8 +66,3 @@ sw/firmware.mem
 # test runner outputs (tests/run_tests.sh)
 /build/
 
-# riscv-arch-test: fetched/linked suite and build output (runner and target/ stay tracked)
-arch-test/build/
-arch-test/riscv-arch-test
-arch-test/riscv-test-suite
-arch-test/riscv-test-env
