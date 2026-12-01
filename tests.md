@@ -170,7 +170,31 @@ Negative controls confirm that the test harnesses detect bugs and faults rather 
 
 ---
 
-## 8. Reproducibility
+## 8. Structural Code Coverage & Verification Sign-Off (Verilator Coverage Analysis)
+
+Structural code coverage is measured using **Verilator (`--coverage-line`)** aggregated across all verification suites (`smoke`, `debug`, `tb_mist_es_debug_cov`, `-DMIST_ES_SECURE` `pmp`/`epmp`/`upriv`/`mml`, `cov_closure_test`, `ecc`, `axil`, `rvfi`, `riscv-arch-test` 89 tests, and benchmarks via `./tests/run_coverage.sh`):
+
+| Module / Datapath Component | Verilog Source File | Instrumented Lines | Covered Lines | Line Coverage % | Fits Target |
+| :--- | :--- | :---: | :---: | :---: | :---: |
+| **Hardware Multiplier / Divider** | [`mist_es_muldiv.sv`](rtl/common/mist_es_muldiv.sv) | 87 | 86 | **98.85%** | **PASS** |
+| **Control & Status Registers** | [`mist_es_csr.sv`](rtl/common/mist_es_csr.sv) | 126 | 123 | **97.62%** | **PASS** |
+| **Core Datapath & Multi-Cycle FSM** | [`mist_es_core.sv`](rtl/mist_es_core.sv) | 212 | 206 | **97.17%** | **PASS** |
+| **Instruction Decoder** | [`mist_es_decode.sv`](rtl/common/mist_es_decode.sv) | 100 | 96 | **96.00%** | **PASS** |
+| **Register File SECDED ECC** | [`mist_es_regfile_ecc.sv`](rtl/common/mist_es_regfile_ecc.sv) | 67 | 64 | **95.52%** | **PASS** |
+| **Arithmetic Logic Unit (ALU)** | [`mist_es_alu.sv`](rtl/common/mist_es_alu.sv) | 18 | 17 | **94.44%** | **PASS** |
+| **SoC Integration Wrapper** | [`mist_es_soc.sv`](rtl/mist_es_soc.sv) | 52 | 49 | **94.23%** | **PASS** |
+| **RISC-V Debug Module (0.13)** | [`mist_es_debug.sv`](rtl/mist_es_debug.sv) | 206 | 193 | **93.69%** | **PASS** |
+| **Physical Memory Protection (PMP)** | [`mist_es_pmp.sv`](rtl/common/mist_es_pmp.sv) | 57 | 52 | **91.23%** | **PASS** |
+| **Compressed Decoder (RVC)** | [`mist_es_rvc.sv`](rtl/common/mist_es_rvc.sv) | 126 | 112 | **88.89%** | **PASS** |
+| **Register File (32x32)** | [`mist_es_regfile.sv`](rtl/common/mist_es_regfile.sv) | 14 | 12 | **85.71%** | **PASS** |
+| **AXI4-Lite Bus Bridge** | [`mist_es_axil.sv`](rtl/mist_es_axil.sv) | 52 | 43 | **82.69%** | **PASS** |
+| **Total Datapath & System** | *Aggregated* | **1,117** | **1,053** | **94.27%** | **PASS** |
+
+> **Coverage Closure Details:** Two directed self-checking coverage-closure tests were added without modifying RTL: [`sw/cov_closure_test.S`](sw/cov_closure_test.S) (exercising CSR reads/writes, CLINT timer/software interrupts, `mstatus.MPRV`, Smepmp `MML` 16-state sweep + `TOR`, `DIV`/`REM` overflow, and illegal-opcode decode branches) and [`tb/tb_mist_es_debug_cov.sv`](tb/tb_mist_es_debug_cov.sv) (exercising JTAG TAP `PAU_*`/`EX2_*` states, `IR_DTMCS`/`IR_BYPASS`, `dscratch0`/`dpc`, `dcsr.ebreakm`, and SBA IMEM `sbautoincrement`). Remaining uncovered lines are defensive `default:` FSM fallbacks and unused `X`-propagation/unmapped CSR guards.
+
+---
+
+## 9. Reproducibility
 
 All core, security, and bus regression targets listed in Section 2 are deterministically reproducible from git commit HEAD using the automated test harness:
 
