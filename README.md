@@ -12,7 +12,7 @@
 
 </div>
 
-A compact, **RV32IMC** core written in SystemVerilog. Built around a deterministic multi-cycle state machine with zero pipeline or hazard overhead, it targets embedded control planes, secure boot ROMs, safety-critical subsystems, and resource-constrained FPGA soft-cores.
+A compact **RV32IMC** core for embedded control planes, secure boot ROMs and resource-constrained FPGA soft-cores.
 
 ![diagram](diagram.svg)
 
@@ -25,8 +25,6 @@ A compact, **RV32IMC** core written in SystemVerilog. Built around a determinist
 | **ISA** | `RV32IMC_Zicsr` |
 | **Microarchitecture** | Multi-cycle FSM, non-pipelined, deterministic |
 | **Privilege Modes** | Machine (M); optional User (U) in `SECURE` configuration |
-| **Security & Memory Protection** | 8-region PMP + Smepmp (`mseccfg`: MML, MMWP, RLB) |
-| **Reliability** | SECDED (39, 32) ECC-protected register file (`SECURE` build) |
 | **Bus Interfaces** | Native memory port + AXI4-Lite master/slave bridge |
 | **Debug** | RISC-V External Debug via JTAG (debug spec 0.13, DTM + DM) |
 | **Target FPGA** | Digilent Arty A7-100T |
@@ -35,20 +33,16 @@ A compact, **RV32IMC** core written in SystemVerilog. Built around a determinist
 
 ## Features
 
-- **Predictable, Zero-Hazard Execution:** Single instruction walks a short FSM (`FETCH` → `EXEC` → `{LOAD | MD}` → `FETCH`) with zero pipeline hazards and no forwarding complexity
-- **Full Standard Extension Coverage:** Complete support for `I` (base integer), `M` (hardware multiply/divide), `C` (16-bit compressed instructions with transparent decompression), and `Zicsr` (CSR access)
-- **Two-Tier Trust Model (`SECURE` Build):** Optional `SECURE` build adds User privilege mode and an 8-region Physical Memory Protection (PMP) unit with **Smepmp** rules: Machine Mode Lockdown (`MML`), Machine Mode Whitelist Policy (`MMWP`), and Rule Locking Bypass (`RLB`)
-- **Register File ECC:** `SECURE` configuration includes a single-error-correct, double-error-detect (**SECDED 39, 32**) Hamming-code protected register file for high-reliability and radiation-tolerant environments
-- **Hardware-Resolved Misalignment:** Unaligned loads and stores are handled natively in hardware as two memory beats without raising exceptions
-- **RISC-V External Debug over JTAG:** JTAG Debug Transport Module (DTM) and RISC-V Debug Module (0.13 spec) supporting halt, register/CSR inspection, system-bus memory read/write, resume, and single-step
-- **Dual Bus Interfaces:** Zero-latency native memory port for tightly-coupled memory integration, plus drop-in **AXI4-Lite master/slave** bridge for standard SoC fabrics
-- **Clean Synthesizable RTL:** Pure SystemVerilog with no proprietary IP, tested on Digilent Arty A7-100T and verified across Icarus Verilog, Verilator, and Vivado
+- **Misaligned loads and stores** complete in hardware as two memory accesses, without a trap
+- **Debugger functions:** halt, resume, single-step, register and CSR inspection, system-bus memory access
+- **Smepmp rules:** Machine Mode Lockdown (`MML`), Machine Mode Whitelist Policy (`MMWP`), Rule Locking Bypass (`RLB`)
+- **Plain SystemVerilog** without proprietary IP
 
 ---
 
 ## Resource Utilization
 
-Synthesized and implemented using **AMD Vivado 2023.2** targeting the **Arty A7-100T** (`xc7a100tcsg324-1`) evaluation board.
+Synthesized and implemented using **AMD Vivado 2023.2** for the `xc7a100tcsg324-1`.
 
 | Configuration | LUTs | BRAM | DSP |
 | :--- | :---: | :---: | :---: |
@@ -59,9 +53,9 @@ Synthesized and implemented using **AMD Vivado 2023.2** targeting the **Arty A7-
 
 ## Benchmark Metrics
 
-Measured on FPGA  **Arty A7-100T**. 
+Measured on FPGA **Arty A7-100T**.
 
-| Benchmark | FPGA (Arty A7-100T @ 50 MHz) |
+| Benchmark | At 50 MHz |
 | :--- | :--- |
 | **CoreMark 1.0** (1,000 iter) | **1.18 CoreMark/MHz** |
 | **Dhrystone 2.1** (100,000 runs) | **0.388 DMIPS/MHz**|
@@ -77,28 +71,13 @@ Detailed results: **[tests.md](tests.md)**
 | **Icarus Verilog** | 12.0 or later | Core simulation (`iverilog` / `vvp`) |
 | **Python** | 3.10 or later | Test-program builders and co-simulation |
 | **RISC-V GCC** | 13.0 or later (`riscv-none-elf-*` or `riscv64-unknown-elf-*`) | Compiling SECURE (`pmp`/`epmp`/`upriv`/`mml`) and FPGA test firmware |
-| **Vivado** | 2023.2 *(optional)* | FPGA synthesis and implementation for Digilent Arty A7-100T (xc7a100tcsg324-1) |
+| **Vivado** | 2023.2 *(optional)* | FPGA builds |
 
 Set `RISCV_TC=/path/to/toolchain/bin` to point at a non-`PATH` toolchain.
 
 ---
 
 ## Build & Test
-
-A single top-level **Makefile** covers the most common workflows. For fine-grained control every action is also available directly through `build.sh`.
-
-### Makefile targets
-
-```bash
-make              # compile RTL + run self-checking smoke test
-make debug        # JTAG DTM + RISC-V Debug Module verification
-make pmp          # SECURE config: User mode + PMP enforcement
-make mml          # SECURE config: Smepmp Machine Mode Lockdown
-make clean        # remove simulation and build artifacts
-make help         # list all targets
-```
-
-### All `build.sh` actions
 
 ```bash
 ./build.sh            # smoke test (halting at cycle 431 with tohost = 1)
@@ -116,9 +95,9 @@ make help         # list all targets
 ./tests/run_tests.sh  # full regression battery checked against tests/expected.txt
 ```
 
-Every action exits non-zero if the testbench reports `FAIL`, `TIMEOUT`, `MISMATCH`, or does not print its `PASS` verdict.
+`make` runs the smoke test; `make help` lists the shortcuts for the other scripts.
 
-For in depth results and per-test details: **[tests.md](tests.md)**.
+Every script exits non-zero unless the test prints its `PASS` verdict.
 
 ---
 
@@ -141,9 +120,6 @@ MIST-ES ships in two build-time configurations, selected by the `SECURE` RTL par
 
 ```
 MIST-ES/
-├── Makefile                    top-level build & test entry point
-├── build.sh                    fine-grained simulation & test driver
-├── tests.md                    comprehensive verification & test report
 ├── rtl/
 │   ├── mist_es_core.sv         multi-cycle datapath & control FSM
 │   ├── mist_es_soc.sv          minimal SoC wrapper (IMEM, DRAM, CLINT, tohost)
