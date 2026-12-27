@@ -5,7 +5,7 @@
 //   A  an access fault is reported only if the rules deny the access, with the right cause
 //   B  a denied load or store always traps; a denied fetch always traps with cause 1
 //   C  no data-bus access is made for a denied fetch, load or store, in any beat
-//   D  an instruction that traps writes no register; the next cycle is a fetch
+//   D  an instruction that traps writes no register and no memory; then the trap CSRs are written
 //   E  a denied fetch writes no CSR, does not execute MRET and does not start the divider
 // "Denied" means: any word of the access is denied.
   function automatic logic fv_allowed(input logic [29:0] a, input logic m_mode, input logic r, w, x);
@@ -39,23 +39,38 @@
   wire         fv_im   = (cur_priv == 2'b11);
   wire         fv_dm   = u_csr.mstatus[17] ? (u_csr.mstatus[12:11] == 2'b11) : fv_im;     // MPRV
   wire         fv_x    = (state == S_EXEC);
-  wire [31:0]  fv_lae  = alu_y + (d_mem_width == 2'd2 ? 32'd3 : d_mem_width == 2'd1 ? 32'd1 : 32'd0);
+  // address of the load or store: the sum of S_EXEC, kept here independently of ea_q
+  logic [31:0] fv_eaq;
+  always_ff @(posedge clk) if (state == S_EXEC) fv_eaq <= ea_sum;
+  wire [31:0]  fv_ea   = (state == S_EXEC) ? ea_sum : fv_eaq;
+  wire         fv_m    = (state == S_MEM) || (state == S_MEMB);
+  wire         fv_two  = fv_ea[31:2] != fv_lae[31:2];
+  wire [31:0]  fv_lae  = fv_ea + (d_mem_width == 2'd2 ? 32'd3 : d_mem_width == 2'd1 ? 32'd1 : 32'd0);
   wire         fv_f1   = fv_allowed(pc[31:2], fv_im, 0, 0, 1);
   wire         fv_fden = !fv_f1 || (instr_len == 3'd4 && pc[1] && !fv_allowed(pc[31:2] + 30'd1, fv_im, 0, 0, 1));
-  wire         fv_d1   = fv_allowed(alu_y[31:2], fv_dm, d_mem_re, d_mem_we, 0);
+  wire         fv_d1   = fv_allowed(fv_ea[31:2], fv_dm, d_mem_re, d_mem_we, 0);
   wire         fv_dden = (d_mem_re || d_mem_we) && !(fv_d1 && fv_allowed(fv_lae[31:2], fv_dm, d_mem_re, d_mem_we, 0));
   logic        fv_past = 1'b0, fv_xt;
-  always_ff @(posedge clk) begin fv_past <= 1'b1; fv_xt <= !rst && fv_x && ex_trap; end
+  always_ff @(posedge clk) begin fv_past <= 1'b1; fv_xt <= !rst && trap; end
   always_comb begin
     if (!fv_past) assume (rst);
+    assert (!u_csr.mepc[0] && u_csr.mtvec[1:0] == 2'b00);      // also during a reset, which does not clear them
     if (fv_past && !rst) begin
       // supporting facts for the induction
-      assert (state <= S_HALTED);
+      assert (state <= S_TRAP3);
       assert (dbg_mode == (state == S_HALTED));
       assert (cur_priv == 2'b11 || cur_priv == 2'b00);
       assert (u_csr.mstatus[12:11] == 2'b11 || u_csr.mstatus[12:11] == 2'b00);
       assert (instr_len == 3'd4 || instr_len == 3'd2);
-      if (state == S_FETCH2) assert (pc[1] && fv_f1);
+      assert (!pc[0] && !dpc[0]);
+      if (state == S_FETCH2) assert (pc[1] && fv_f1 && ea_q == {pc[31:2] + 30'd1, 2'b00});
+      if (state == S_FIX) assert (!fv_fden && !if_fault);
+      if (fv_m || state == S_ACC || state == S_LOAD || state == S_LOAD2 || state == S_STORE2) begin
+        assert (d_mem_re != d_mem_we && !fv_fden && mis == fv_two && ea_q[1:0] == fv_ea[1:0]);
+        assert (ea_q[31:2] == ((state == S_MEMB) ? fv_ea[31:2] + 30'd1 : fv_ea[31:2]));
+      end
+      if (state == S_MEMB) assert (mis && fv_d1);
+      if (state == S_ACC)  assert (mis && !fv_dden);
       if (state == S_LOAD  || state == S_LOAD2)  assert (d_mem_re && !d_mem_we && !fv_fden && !fv_dden);
       if (state == S_STORE2) assert (d_mem_we && !d_mem_re && !fv_fden && !fv_dden);
       if (state == S_LOAD2 || state == S_STORE2) assert (mis);
@@ -66,13 +81,17 @@
 `endif
       // the properties
       if (fv_x && ex_trap && ex_cause == 4'd1) A_fetch: assert (fv_fden);
-      if (fv_x && ex_trap && ex_cause == 4'd5) A_load:  assert (fv_dden && d_mem_re);
-      if (fv_x && ex_trap && ex_cause == 4'd7) A_store: assert (fv_dden && d_mem_we);
+      if (fv_x && ex_trap)                     A_exec:  assert (ex_cause != 4'd5 && ex_cause != 4'd7);
+      if (data_fault && ex_cause == 4'd5)      A_load:  assert (fv_dden && d_mem_re);
+      if (data_fault && ex_cause == 4'd7)      A_store: assert (fv_dden && d_mem_we);
+      if (data_fault)                          A_cause: assert (ex_cause == (d_mem_re ? 4'd5 : 4'd7));
       if (fv_x && fv_fden)                     B_fetch: assert (ex_trap && ex_cause == 4'd1);
-      if (fv_x && fv_dden)                     B_data:  assert (ex_trap);
+      if (state == S_MEM && !fv_d1)            B_data1: assert (trap);
+      if (state == S_MEMB && fv_dden)          B_data2: assert (trap);
+      if (fv_m && commit)                      B_done:  assert (trap || !fv_dden);
       if (dmem_re || dmem_we)                  C_bus:   assert (!fv_fden && !fv_dden && (dmem_re ? d_mem_re : d_mem_we) && fv_allowed(dmem_addr[31:2], fv_dm, dmem_re, dmem_we, 0));
-      if (fv_x && ex_trap)                     D_reg:   assert (!rf_we && !dmem_we);
-      if (fv_xt)                               D_next:  assert (state == S_FETCH);
+      if (trap)                                D_reg:   assert (!rf_we && !dmem_we);
+      if (fv_xt)                               D_next:  assert (state == S_TRAP1);
       if (fv_x && fv_fden)                     E_csr:   assert (!csr_we_eff && !u_csr.mret && !u_md.start);
       if (u_md.busy)                           E_div:   assert (state == S_MD);
     end
@@ -80,9 +99,9 @@
 `ifdef FV_COVER
   always_comb if (fv_past && !rst) begin
     V_fetch:   cover (fv_x && ex_trap && ex_cause == 4'd1);
-    V_store:   cover (fv_x && ex_trap && ex_cause == 4'd7);
+    V_store:   cover (data_fault && ex_cause == 4'd7);
     V_span_f:  cover (fv_x && ex_trap && ex_cause == 4'd1 && fv_f1);
-    V_span_d:  cover (fv_x && ex_trap && ex_cause == 4'd5 && fv_d1);
+    V_span_d:  cover (data_fault && ex_cause == 4'd5 && fv_d1);
     V_user:    cover (dmem_re && !fv_im);
     V_span_ok: cover (state == S_LOAD2 && !fv_im);
     V_mml:     cover (fv_x && !ex_trap && u_csr.mseccfg[0]);

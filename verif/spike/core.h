@@ -5,6 +5,7 @@
 #define CORE_PRIV (SECURE ? "mu" : "m")
 #define CORE_PMP (SECURE ? 8 : 0)
 #define CORE_IRQ 1
+#define CORE_FLIPS 1
 #define CORE_CSR 1
 #define CORE_AHEAD 2   // words stored before the instruction retires
 static const char *core_isa() { return SECURE ? "rv32imc_zicsr_zifencei_zicntr_zicclsm_smepmp" : "rv32imc_zicsr_zifencei_zicntr_zicclsm"; }

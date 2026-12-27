@@ -6,6 +6,7 @@ module dut #(parameter bit SECURE = 0, STALL = 0, FLIP = 0) (
   output logic rtrap, rirq, output logic [2:0] rmip, rimip, rhigh,   // it trapped; an interrupt was taken before it; lines: seen by it, at the interrupt, high all the time
   output logic wv, output logic [31:0] wa, wd, output logic [3:0] wb,
   output logic [1:0] c_prv, output logic [31:0] c_mstatus, c_mie, c_mtvec, c_mscratch, c_mepc, c_mcause, c_mtval,
+  output logic [31:0] c_flips, c_fixes,              // FLIP: register bits changed; instructions repeated after a correction
   output logic [2:0] c_mseccfg, output logic [63:0] c_pmpcfg, output logic [31:0] c_pmpaddr [0:7]);
   wire [31:0] ia, da, dw; wire ien, dre, dwe; wire [3:0] dbe; wire cv, cwe; wire [31:0] cpc, cin, cval; wire [4:0] crd;
   logic [31:0] mem [0:65535] /*verilator public_flat_rw*/;
@@ -48,7 +49,7 @@ module dut #(parameter bit SECURE = 0, STALL = 0, FLIP = 0) (
   // FLIP=1 (with SECURE): wrong bits in the register file. Every 8th cycle on average, one word of the storage gets one wrong
   // bit, or is restored if it has one. The ECC must hide this: each code word has at most one wrong bit at any time.
   generate if (SECURE && FLIP) begin : g_flip
-    logic [38:0] good [0:31]; logic [31:0] l2; wire [4:0] k = l2[4:0]; int unsigned flips = 0, fixes = 0;
+    logic [38:0] good [0:31]; logic [31:0] l2; wire [4:0] k = l2[4:0]; logic [31:0] flips = 0, fixes = 0; assign c_flips = flips; assign c_fixes = fixes;
     initial for (int i = 0; i < 32; i++) good[i] = '0;
     always_ff @(posedge clk) begin
       l2 <= rst ? 32'hACE1_2468 : {l2[30:0], l2[31] ^ l2[21] ^ l2[1] ^ l2[0]} ^ {27'd0, l2[12:8]};
@@ -59,6 +60,7 @@ module dut #(parameter bit SECURE = 0, STALL = 0, FLIP = 0) (
       if (!rst && c.state == 4'd12) fixes <= fixes + 1;
     end
     always_ff @(negedge clk) if (c.rf_we_eff && c.rf_wa != 0) good[c.rf_wa] <= {c.g_rf_ecc.u_rf.enc(c.rf_wd), c.rf_wd};
-    final $display("  register bits changed or restored: %0d, instructions repeated after a correction: %0d", flips, fixes);
+  end else begin : g_noflip
+    assign c_flips = 0; assign c_fixes = 0;
   end endgenerate
 endmodule
