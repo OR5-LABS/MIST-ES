@@ -22,14 +22,14 @@ module mist_es_regfile
   input  logic [4:0]        wa,
   input  logic [XLEN-1:0]   wd
 );
-  logic [XLEN-1:0] regs [1:31];
+  logic [XLEN-1:0] regs [0:31];     // regs[0] is zero from the start and never written
 
   // Deterministic power-up state: zero the architectural registers. Real
   // software (crt0/GCC prologues) may save/restore callee-saved registers
   // before first writing them; an X power-up would propagate. FPGA BRAM-based
   // register files initialise to 0 as well, so this matches hardware.
   integer ri;
-  initial for (ri = 1; ri < 32; ri = ri + 1) regs[ri] = '0;
+  initial for (ri = 0; ri < 32; ri = ri + 1) regs[ri] = '0;
 
   // Write-first transparency: a register written in WB this cycle is visible
   // to an ID read in the same cycle (covers producer->consumer distances that
@@ -37,10 +37,12 @@ module mist_es_regfile
   wire fwd1 = WRITE_FIRST && we && (wa != 5'd0) && (wa == ra1);
   wire fwd2 = WRITE_FIRST && we && (wa != 5'd0) && (wa == ra2);
 
-  assign rd1 = (ra1 == 5'd0) ? '0 : fwd1 ? wd : regs[ra1];
-  assign rd2 = (ra2 == 5'd0) ? '0 : fwd2 ? wd : regs[ra2];
+  assign rd1 = fwd1 ? wd : regs[ra1];
+  assign rd2 = fwd2 ? wd : regs[ra2];
 
-  always_ff @(posedge clk) begin
+  // Written on the falling edge: the core presents a registered result in the cycle in which the
+  // next instruction is fetched, and that instruction reads its operands in the second half.
+  always_ff @(negedge clk) begin
     if (we && (wa != 5'd0))
       regs[wa] <= wd;
   end

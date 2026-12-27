@@ -1,4 +1,4 @@
-// vtop.cpp - ELF loader, 16 MB RAM with same-cycle reads at 0x8000_0000 and test devices.
+// vtop.cpp - ELF loader, 16 MB synchronous RAM at 0x8000_0000 and test devices.
 //   vtop <file.elf> [+trace=<file>] [+max=<cycles>] [+cov=<file>] [+tohost=<hex address>]
 //   +tohost: a non-zero store to this address also ends the run (value 1 = pass)
 // Devices (0xC000_0000): 000 W character   008 W exit code
@@ -55,13 +55,6 @@ static bool load_elf(const char *fn) {
     if (fs) { if (pa - BASE >= SIZE) { fprintf(stderr, "segment at %08x is outside RAM\n", pa); return false; } memcpy(&ram[pa - BASE], &b[off], fs); } }
   return true;
 }
-static void settle(Vvtop &t) {
-  uint32_t ia, da; bool re;
-  do { ia = t.imem_addr; da = t.dmem_addr; re = t.dmem_re;
-    t.imem_rdata = rd32(ia); t.dmem_rdata = re ? load(da) : 0xDEADBEEFu;    // no valid data unless requested
-    t.eval();
-  } while (t.imem_addr != ia || t.dmem_addr != da || t.dmem_re != re);
-}
 int main(int argc, char **argv) {
   const char *elf = nullptr, *tr = nullptr, *cov = nullptr; uint64_t max = 20000000;
   for (int i = 1; i < argc; i++) { std::string s = argv[i]; if (s.rfind("+trace=", 0) == 0) tr = argv[i] + 7; else if (s.rfind("+max=", 0) == 0) max = strtoull(argv[i] + 5, 0, 0); else if (s.rfind("+cov=", 0) == 0) cov = argv[i] + 5; else if (s.rfind("+tohost=", 0) == 0) tohost = strtoul(argv[i] + 8, 0, 16); else elf = argv[i]; }
@@ -70,11 +63,12 @@ int main(int argc, char **argv) {
   VerilatedContext ctx; Vvtop t{&ctx}; uint64_t n = 0, ins = 0;
   t.rst = 1; t.clk = 0; t.eval();
   for (; n < max && !done; n++) {
-    // same-cycle memory: read data follows the address within the cycle, writes happen on the edge
-    settle(t);
+    // synchronous memory: address before the edge, data after it, valid for one cycle only
+    uint32_t ir = t.imem_en ? rd32(t.imem_addr) : 0xDEADBEEFu, dr = t.dmem_re ? load(t.dmem_addr) : 0xDEADBEEFu;
     bool we = t.dmem_we && !t.rst; uint32_t da = t.dmem_addr, wd = t.dmem_wdata, be = t.dmem_be;
     if (t.rvfi_valid && !t.rst) { ins++; if (tf) { fprintf(tf, "%08x %08x %d %d %d %d %08x", t.rvfi_pc_rdata, t.rvfi_insn, t.rvfi_mode, t.rvfi_trap, t.rvfi_intr, t.rvfi_rd_addr, t.rvfi_rd_wdata); if (t.rvfi_mem_wmask) fprintf(tf, " %08x %x %08x", t.rvfi_mem_addr, t.rvfi_mem_wmask, t.rvfi_mem_wdata); fputc('\n', tf); } }
     t.clk = 1; t.eval();
+    t.imem_rdata = ir; t.dmem_rdata = dr;
     if (we) store(da, wd, be);
     if (cycles_div++ & 1) mtime_++;                     // one tick every two clocks
     t.irq_timer = mtime_ >= mtimecmp; t.irq_soft = sirq; t.irq_ext = eirq;

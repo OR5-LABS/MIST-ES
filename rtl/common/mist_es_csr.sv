@@ -44,10 +44,13 @@ module mist_es_csr
 
   // Trap interface (EX stage)
   input  logic              trap_set,
-  input  logic [4:0]        trap_cause,
-  input  logic              trap_interrupt,   // 1 => mcause interrupt bit set
-  input  logic [XLEN-1:0]   trap_epc,
-  input  logic [XLEN-1:0]   trap_tval,
+  // mepc, mcause, mtval, mtvec and mscratch share one small memory. After trap_set the core
+  // writes the first three, one in each cycle (tw_we), and reads mtvec or mepc (redirect).
+  input  logic              tw_we,
+  input  logic [1:0]        tw_sel,           // 1 mepc, 2 mcause, 3 mtval
+  input  logic [XLEN-1:0]   tw_data,
+  input  logic              rd_mtvec,         // csr_rdata = mtvec
+  input  logic              rd_mepc,          // csr_rdata = mepc
   input  logic              mret,
   input  logic              retire,     // an instruction completed this cycle; a trapping one does not count
 
@@ -64,14 +67,22 @@ module mist_es_csr
 );
   // Architectural registers
   logic [XLEN-1:0] mstatus;
-  logic [XLEN-1:0] mtvec;
-  logic [XLEN-1:0] mepc;
-  logic [XLEN-1:0] mcause;
-  logic [XLEN-1:0] mscratch;
-  logic [XLEN-1:0] mtval;
+  // index = the low three address bits: 340 mscratch, 341 mepc, 342 mcause, 343 mtval, 305 mtvec
+  logic [XLEN-1:0] xr [0:7];
+  initial for (int i = 0; i < 8; i++) xr[i] = '0;
+  wire [XLEN-1:0] mscratch = xr[0], mepc = xr[1], mcause = xr[2], mtval = xr[3], mtvec = xr[5];
+  wire       is_xr = (csr_addr == CSR_MSCRATCH) || (csr_addr == CSR_MEPC) || (csr_addr == CSR_MCAUSE) ||
+                     (csr_addr == CSR_MTVAL) || (csr_addr == CSR_MTVEC);
+  wire [2:0] xr_ra = rd_mtvec ? 3'd5 : rd_mepc ? 3'd1 : csr_addr[2:0];
+  wire [2:0] xr_wa = rst ? 3'd2 : tw_we ? {1'b0, tw_sel} : csr_addr[2:0];       // mcause = 0 after a reset
+  wire [XLEN-1:0] xr_q = xr[xr_ra], xr_d = rst ? '0 : tw_we ? tw_data : csr_wdata;
+  always_ff @(posedge clk)
+    if (rst || tw_we || (csr_we && is_xr))      // mepc[0] = 0 (IALIGN = 16), mtvec[1:0] = 0 (direct mode only)
+      xr[xr_wa] <= {xr_d[XLEN-1:2], xr_d[1] && (xr_wa != 3'd5), xr_d[0] && (xr_wa != 3'd5) && (xr_wa != 3'd1)};
   logic [XLEN-1:0] mie;
   logic [63:0]     mcycle;
   logic [63:0]     minstret;
+  logic            retire_q;
 
   // ---- privilege + PMP state (active only when U_MODE / PMP_REGIONS set) ----
   logic [1:0]      priv;            // current privilege: 11=M, 00=U
@@ -137,7 +148,9 @@ module mist_es_csr
 
   // ---- read ----------------------------------------------------------------
   always_comb begin
-    if (PMP_REGIONS > 0 && is_pmpaddr)
+    if (rd_mtvec || rd_mepc || is_xr)
+      csr_rdata = xr_q;
+    else if (PMP_REGIONS > 0 && is_pmpaddr)
       csr_rdata = pmpaddr_r[csr_addr[3:0]*32 +: 32];
     else if (PMP_REGIONS > 0 && is_pmpcfg)
       csr_rdata = pmpcfg_r[csr_addr[1:0]*32 +: 32];
@@ -148,11 +161,6 @@ module mist_es_csr
       CSR_MSTATUS  : csr_rdata = U_MODE ? mstatus : {mstatus[31:13], 2'b11, mstatus[10:0]};
       CSR_MISA     : csr_rdata = misa_eff;
       CSR_MIE      : csr_rdata = mie;
-      CSR_MTVEC    : csr_rdata = mtvec;
-      CSR_MSCRATCH : csr_rdata = mscratch;
-      CSR_MEPC     : csr_rdata = mepc;
-      CSR_MCAUSE   : csr_rdata = mcause;
-      CSR_MTVAL    : csr_rdata = mtval;
       CSR_MIP      : csr_rdata = mip;
       CSR_MCYCLE,   12'hC00 : csr_rdata = mcycle_lo;     // C00..C82: read-only cycle/instret
       CSR_MCYCLEH,  12'hC80 : csr_rdata = mcycle_hi;
@@ -165,31 +173,41 @@ module mist_es_csr
     endcase
   end
 
+  // Machine counters are writable; a write replaces the increment of its cycle, for both halves.
+  // One operand mux in front of the adder.
+  // The write itself happens one cycle later, before any instruction can read the counter.
+  logic            cyc_we_l, cyc_we_h, ins_we_l, ins_we_h;
+  logic [XLEN-1:0] cnt_wdata;
+  wire             ins_we = csr_we && (csr_addr == CSR_MINSTRET || csr_addr == CSR_MINSTRETH);
+  always_ff @(posedge clk) begin
+    cnt_wdata <= csr_wdata;
+    cyc_we_l  <= !rst && csr_we && (csr_addr == CSR_MCYCLE);
+    cyc_we_h  <= !rst && csr_we && (csr_addr == CSR_MCYCLEH);
+    ins_we_l  <= !rst && csr_we && (csr_addr == CSR_MINSTRET);
+    ins_we_h  <= !rst && csr_we && (csr_addr == CSR_MINSTRETH);
+  end
+
   // ---- write / trap / counters --------------------------------------------
   always_ff @(posedge clk) begin
     if (rst) begin
       mstatus  <= '0;
-      mtvec    <= '0;
-      mepc     <= '0;
-      mcause   <= '0;
-      mscratch <= '0;
-      mtval    <= '0;
       mie      <= '0;
       mcycle   <= '0;
       minstret <= '0;
+      retire_q <= 1'b0;
       priv      <= 2'b11;                      // start in M-mode
       pmpcfg_r  <= '0;
       pmpaddr_r <= '0;
       mseccfg   <= 3'b0;
     end else begin
-      mcycle <= mcycle + 1'b1;
-      minstret <= minstret + 64'(retire);
+      mcycle <= {cyc_we_h ? cnt_wdata : mcycle[63:32], cyc_we_l ? cnt_wdata : mcycle[31:0]} + 64'(!(cyc_we_h | cyc_we_l));
+      // The count of an instruction is added one cycle after it: no instruction reads a CSR
+      // in the cycle after another one finished (it is fetched then).
+      minstret <= {ins_we_h ? cnt_wdata : minstret[63:32], ins_we_l ? cnt_wdata : minstret[31:0]} + 64'(retire_q);
+      retire_q <= retire && !ins_we;       // the instruction that writes minstret does not count
 
       if (trap_set) begin
         // Enter trap: save context+priv, disable interrupts, vector to mtvec.
-        mepc            <= trap_epc;
-        mcause          <= {trap_interrupt, 26'd0, trap_cause};
-        mtval           <= trap_tval;
         mstatus[MPIE_BIT] <= mstatus[MIE_BIT];
         mstatus[MIE_BIT]  <= 1'b0;
         mstatus[12:11]    <= U_MODE ? priv : 2'b11;   // MPP = interrupted priv
@@ -236,19 +254,6 @@ module mist_es_csr
               mstatus[12:11] <= mstatus[12:11];
           end
           CSR_MIE      : mie      <= csr_wdata & MIE_MASK;
-          // only direct mode is implemented: mtvec.MODE (bits 1:0) reads as 0
-          CSR_MTVEC    : mtvec    <= {csr_wdata[XLEN-1:2], 2'b00};
-          CSR_MSCRATCH : mscratch <= csr_wdata;
-          CSR_MEPC     : mepc     <= {csr_wdata[31:1], 1'b0};   // IALIGN=16: bit 0 is always 0
-          CSR_MCAUSE   : mcause   <= csr_wdata;
-          CSR_MTVAL    : mtval    <= csr_wdata;
-          // machine counters are writable; a write replaces this cycle's
-          // increment (full-width assignments, so the other half does not pick
-          // up the increment either)
-          CSR_MCYCLE   : mcycle   <= {mcycle[63:32], csr_wdata};
-          CSR_MCYCLEH  : mcycle   <= {csr_wdata, mcycle[31:0]};
-          CSR_MINSTRET : minstret <= {minstret[63:32], csr_wdata};
-          CSR_MINSTRETH: minstret <= {csr_wdata, minstret[31:0]};
           default      : /* read-only or unimplemented: ignore */ ;
         endcase
       end

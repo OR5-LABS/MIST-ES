@@ -27,6 +27,8 @@ module mist_es_regfile_ecc
   input  logic              we,
   input  logic [4:0]        wa,
   input  logic [XLEN-1:0]   wd,
+  output logic [38:0]       raw1,       // the stored code words, not corrected (see mist_es_secded_dec)
+  output logic [38:0]       raw2,
   output logic              ecc_cerr,   // single-bit error corrected (this read)
   output logic              ecc_uerr    // double-bit error detected (uncorrectable)
 );
@@ -65,9 +67,9 @@ module mist_es_regfile_ecc
   endfunction
 
   // storage: {ecc[6:0], data[31:0]}
-  logic [38:0] regs [1:31];
+  logic [38:0] regs [0:31];         // regs[0] is zero from the start and never written
   integer ri;
-  initial for (ri = 1; ri < 32; ri = ri + 1) regs[ri] = {enc(32'b0), 32'b0};
+  initial for (ri = 0; ri < 32; ri = ri + 1) regs[ri] = {enc(32'b0), 32'b0};
 
   wire fwd1 = WRITE_FIRST && we && (wa != 5'd0) && (wa == ra1);
   wire fwd2 = WRITE_FIRST && we && (wa != 5'd0) && (wa == ra2);
@@ -77,12 +79,53 @@ module mist_es_regfile_ecc
 
   assign rd1 = (ra1 == 5'd0) ? '0 : fwd1 ? wd : d1[31:0];
   assign rd2 = (ra2 == 5'd0) ? '0 : fwd2 ? wd : d2[31:0];
+  assign raw1 = fwd1 ? {enc(wd), wd} : regs[ra1];
+  assign raw2 = fwd2 ? {enc(wd), wd} : regs[ra2];
+  wire   err1 = (ra1 != 5'd0) && !fwd1 && d1[32];
+  wire   err2 = (ra2 != 5'd0) && !fwd2 && d2[32];
   // report errors on architecturally-visible reads (non-x0, non-forwarded)
-  assign ecc_cerr = ((ra1 != 5'd0) && !fwd1 && d1[32]) ||
-                    ((ra2 != 5'd0) && !fwd2 && d2[32]);
+  assign ecc_cerr = err1 || err2;
   assign ecc_uerr = ((ra1 != 5'd0) && !fwd1 && d1[33]) ||
                     ((ra2 != 5'd0) && !fwd2 && d2[33]);
 
-  always_ff @(posedge clk)
+  // Written on the falling edge: the core presents a registered result in the cycle in which the
+  // next instruction is fetched, and that instruction reads its operands in the second half.
+  always_ff @(negedge clk)
     if (we && (wa != 5'd0)) regs[wa] <= {enc(wd), wd};
+endmodule
+
+// Decoder for a registered code word: corrected data and the two error flags.
+module mist_es_secded_dec (
+  input  logic [38:0] cw,
+  output logic [31:0] d,       // data, a single wrong bit corrected
+  output logic        cerr,    // one bit of the code word was wrong
+  output logic        uerr     // two bits were wrong: d is not reliable
+);
+  // per-data-bit Hamming column codes: 32 distinct nonzero non-power-of-2 6-bit values
+  function automatic logic [5:0] hcol(input integer j);
+    case (j)
+      0:hcol=6'd3;  1:hcol=6'd5;  2:hcol=6'd6;  3:hcol=6'd7;  4:hcol=6'd9;
+      5:hcol=6'd10; 6:hcol=6'd11; 7:hcol=6'd12; 8:hcol=6'd13; 9:hcol=6'd14;
+      10:hcol=6'd15;11:hcol=6'd17;12:hcol=6'd18;13:hcol=6'd19;14:hcol=6'd20;
+      15:hcol=6'd21;16:hcol=6'd22;17:hcol=6'd23;18:hcol=6'd24;19:hcol=6'd25;
+      20:hcol=6'd26;21:hcol=6'd27;22:hcol=6'd28;23:hcol=6'd29;24:hcol=6'd30;
+      25:hcol=6'd31;26:hcol=6'd33;27:hcol=6'd34;28:hcol=6'd35;29:hcol=6'd36;
+      30:hcol=6'd37;31:hcol=6'd38; default:hcol=6'd0;
+    endcase
+  endfunction
+
+  // decode+correct: returns {uerr, cerr, corrected_data[31:0]}
+  function automatic logic [33:0] dec(input logic [6:0] e, input logic [31:0] d);
+    logic [5:0] c_re, s; logic perr; logic [31:0] dc; integer j;
+    c_re = 6'd0;
+    for (j = 0; j < 32; j = j + 1) c_re = c_re ^ (d[j] ? hcol(j) : 6'd0);
+    s    = e[5:0] ^ c_re;                          // syndrome
+    perr = (^e) ^ (^d);                            // total-parity mismatch (odd = single)
+    dc   = d;
+    for (j = 0; j < 32; j = j + 1)
+      if (perr && (s == hcol(j))) dc[j] = ~d[j];   // correct the flipped data bit
+    dec = {(~perr & (s != 6'd0)), perr, dc};       // {uncorrectable, corrected, data}
+  endfunction
+
+  assign {uerr, cerr, d} = dec(cw[38:32], cw[31:0]);
 endmodule

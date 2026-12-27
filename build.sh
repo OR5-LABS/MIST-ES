@@ -2,7 +2,7 @@
 # ============================================================================
 # build.sh — build & run MIST-ES under Icarus Verilog.
 #
-#   ./build.sh [sim|cosim|rvfi|debug|debugs|arch|archs|pmp|epmp|upriv|mml|ecc|axil|fpga|clean]
+#   ./build.sh [sim|cosim|rvfi|debug|debugs|arch|archs|pmp|epmp|upriv|mml|ecc|rsel|axil|fpga|clean]
 #
 #   sim    (default) compile the core + SoC and run the self-checking smoke test
 #   cosim  run smoke, then co-simulate against the golden RV32IM ISA model
@@ -16,6 +16,7 @@
 #   upriv  SECURE: U-mode access to M-level CSRs and MRET must trap
 #   mml    SECURE: Smepmp mseccfg.MML (machine mode lockdown) rules
 #   ecc    build the register-file SECDED ECC unit test
+#   rsel   early register numbers against the compressed-instruction expander
 #   axil   build the AXI4-Lite master/slave interconnect self-check
 #   fpga   build the FPGA SoC sim (UART banner + LED blink) from firmware.mem
 #   clean  remove build artifacts
@@ -63,6 +64,14 @@ if [[ "$ACTION" == "ecc" ]]; then
     "$C/mist_es_pkg.sv" "$C/mist_es_regfile_ecc.sv" tb/tb_regfile_ecc.sv
   "$VVP" sim/tb_regfile_ecc | tee sim/ecc.log
   check_verdict ecc sim/ecc.log '^ECC: PASS'
+  exit 0
+fi
+
+# ---- early register numbers, all halfwords --------------------------------
+if [[ "$ACTION" == "rsel" ]]; then
+  "$IVL" -g2012 -I "$C" -o sim/tb_rsel "$C/mist_es_pkg.sv" "$C/mist_es_rvc.sv" tb/tb_rsel.sv
+  "$VVP" sim/tb_rsel | tee sim/rsel.log
+  check_verdict rsel sim/rsel.log '^RSEL: PASS'
   exit 0
 fi
 

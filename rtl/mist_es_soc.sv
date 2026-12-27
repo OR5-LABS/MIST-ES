@@ -43,7 +43,7 @@ module mist_es_soc
 
   logic [XLEN-1:0] imem_addr, imem_rdata;
   logic [XLEN-1:0] dmem_addr, dmem_wdata, dmem_rdata;
-  logic            dmem_re, dmem_we;
+  logic            imem_en, dmem_re, dmem_we;
   logic [3:0]      dmem_be;
 
   // ---- CLINT (timer + software interrupt) ----------------------------------
@@ -67,7 +67,7 @@ module mist_es_soc
 
   mist_es_core #(.SECURE(SECURE)) u_core (
     .clk(clk), .rst(core_rst),
-    .imem_addr(imem_addr), .imem_rdata(imem_rdata),
+    .imem_addr(imem_addr), .imem_en(imem_en), .imem_rdata(imem_rdata),
     .dmem_addr(dmem_addr), .dmem_re(dmem_re), .dmem_we(dmem_we),
     .dmem_be(dmem_be), .dmem_wdata(dmem_wdata), .dmem_rdata(dmem_rdata),
     .irq_timer(irq_timer_w), .irq_soft(irq_soft_w), .irq_ext(1'b0),
@@ -95,7 +95,7 @@ module mist_es_soc
   );
 
   wire [$clog2(IMEM_WORDS)-1:0] imem_idx = imem_addr[$clog2(IMEM_WORDS)+1:2];
-  assign imem_rdata = imem[imem_idx];
+  always_ff @(posedge clk) if (imem_en) imem_rdata <= imem[imem_idx];     // synchronous read
 
   wire in_dram = (dmem_addr >= DRAM_BASE) && (dmem_addr < DRAM_BASE + DRAM_WORDS*4);
   wire [$clog2(DRAM_WORDS)-1:0] dram_idx =
@@ -111,9 +111,10 @@ module mist_es_soc
         (dmem_addr[15:0]==16'h4004) ? mtimecmp_hi      :
         (dmem_addr[15:0]==16'hBFF8) ? mtime_lo         :
         (dmem_addr[15:0]==16'hBFFC) ? mtime_hi         : 32'h0;
-  assign dmem_rdata = in_dram  ? dram[dram_idx] :
-                      in_clint ? clint_rdata :
-                      in_imem  ? imem[imem_didx] : 32'h0;
+  always_ff @(posedge clk)
+    if (dmem_re) dmem_rdata <= in_dram  ? dram[dram_idx] :
+                               in_clint ? clint_rdata :
+                               in_imem  ? imem[imem_didx] : 32'h0;
 
   logic            tohost_we_r;
   logic [XLEN-1:0] tohost_r;

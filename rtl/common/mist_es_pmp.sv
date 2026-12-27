@@ -64,21 +64,22 @@ module mist_es_pmp #(
   always_comb begin
     logic [7:0]  c;  logic [1:0] A;  logic L, X, W, R, perm;
     logic [5:0]  mp;  logic [2:0] rwx;
-    logic [31:0] pa, pa_prev, m, aw;
+    logic [31:0] pa, m, aw;  logic below, below_prev;
     aw = {2'b00, addr[31:2]};                 // address in 4-byte units (bits 33:2)
-    match = '0; allow = '0;
+    match = '0; allow = '0; below_prev = 1'b0;    // no address is below 0
     for (i = 0; i < NPMP; i = i + 1) begin
       c  = cfg[i*8 +: 8];
       A  = c[4:3]; L = c[7]; X = c[2]; W = c[1]; R = c[0];
       pa      = addrreg[i*32 +: 32];
-      pa_prev = (i == 0) ? 32'd0 : addrreg[(i-1)*32 +: 32];
+      below   = (aw < pa);
       m       = pa ^ (pa + 32'd1);            // NAPOT size mask (low run of 1s)
       unique case (A)
         2'd0: match[i] = 1'b0;                              // OFF
-        2'd1: match[i] = (aw >= pa_prev) && (aw < pa);      // TOR
+        2'd1: match[i] = !below_prev && below;            // TOR
         2'd2: match[i] = (aw == pa);                        // NA4
         2'd3: match[i] = ((aw & ~m) == (pa & ~m));          // NAPOT
       endcase
+      below_prev = below;
       perm     = (do_x & X) | (do_r & R) | (do_w & W);
       mp       = mml_perm({L, R, W, X});
       rwx      = priv_m ? mp[5:3] : mp[2:0];

@@ -5,7 +5,7 @@ module vtop #(
   parameter logic [31:0] RESET_PC = 32'h8000_0000
 )(
   input  wire        clk, rst,
-  output wire [31:0] imem_addr, input wire [31:0] imem_rdata,
+  output wire [31:0] imem_addr, output wire imem_en, input wire [31:0] imem_rdata,
   output wire [31:0] dmem_addr, output wire dmem_re, dmem_we, output wire [3:0] dmem_be,
   output wire [31:0] dmem_wdata, input wire [31:0] dmem_rdata,
   input  wire        irq_timer, irq_soft, irq_ext,
@@ -16,8 +16,8 @@ module vtop #(
   output wire [3:0]  rvfi_mem_rmask, rvfi_mem_wmask
 );
   mist_es_core #(.SECURE(SECURE), .RESET_PC(RESET_PC)) u_core (
-    .clk, .rst, .imem_addr, .imem_rdata, .dmem_addr, .dmem_re, .dmem_we, .dmem_be,
-    .dmem_wdata, .dmem_rdata, .irq_timer, .irq_soft, .irq_ext, .mem_stall(1'b0), .mem_req(),
+    .clk, .rst, .imem_addr, .imem_en, .imem_rdata, .dmem_addr, .dmem_re, .dmem_we, .dmem_be,
+    .dmem_wdata, .dmem_rdata, .irq_timer, .irq_soft, .irq_ext, .mem_stall(1'b0),
     .retire_valid(), .retire_pc(), .retire_instr(), .retire_rd_we(), .retire_rd(), .retire_rd_val(),
     .dbg_haltreq(1'b0), .dbg_resumereq(1'b0), .dbg_halted(), .dbg_ar_valid(1'b0), .dbg_ar_write(1'b0),
     .dbg_ar_csr(1'b0), .dbg_ar_regno(12'd0), .dbg_ar_wdata(32'd0), .dbg_ar_rdata(), .dbg_ar_done(),

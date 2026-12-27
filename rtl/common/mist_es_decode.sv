@@ -44,7 +44,6 @@ module mist_es_decode
   wire [6:0]  opcode = instr[6:0];
   wire [2:0]  funct3 = instr[14:12];
   wire [6:0]  funct7 = instr[31:25];
-  wire [4:0]  shamt_i   = instr[24:20];
   wire [11:0] sys_imm12 = instr[31:20];
 
   always_comb begin
@@ -56,11 +55,11 @@ module mist_es_decode
     unique case (opcode)
       OP_LUI:   begin alu_op=ALU_PASS_B; id_imm=imm_u; reg_we=1; end
       OP_AUIPC: begin alu_op=ALU_ADD; use_pc=1; id_imm=imm_u; reg_we=1; end
-      OP_JAL:   begin is_jal=1; wb_sel=WB_PC4; reg_we=1; id_imm=imm_j; end
-      OP_JALR:  begin is_jalr=1; wb_sel=WB_PC4; reg_we=1; id_imm=imm_i;
+      OP_JAL:   begin is_jal=1; use_pc=1; reg_we=1; end
+      OP_JALR:  begin is_jalr=1; use_pc=1; reg_we=1;
                       if (funct3!=3'b000) illegal=1; end
       OP_BRANCH: begin
-        is_branch=1; id_imm=imm_b; uses_rs2=1;
+        is_branch=1; uses_rs2=1;
         unique case (funct3)
           3'b000:br_op=BR_EQ; 3'b001:br_op=BR_NE; 3'b100:br_op=BR_LT;
           3'b101:br_op=BR_GE; 3'b110:br_op=BR_LTU; 3'b111:br_op=BR_GEU;
@@ -68,31 +67,30 @@ module mist_es_decode
         endcase
       end
       OP_LOAD: begin
-        mem_re=1; reg_we=1; wb_sel=WB_MEM; id_imm=imm_i; alu_op=ALU_ADD;
+        mem_re=1; reg_we=1; wb_sel=WB_MEM;
         unique case (funct3)
           3'b000:begin mem_width=2'd0; mem_unsigned=0; end
           3'b001:begin mem_width=2'd1; mem_unsigned=0; end
           3'b010:begin mem_width=2'd2; mem_unsigned=0; end
           3'b100:begin mem_width=2'd0; mem_unsigned=1; end
           3'b101:begin mem_width=2'd1; mem_unsigned=1; end
-          default:illegal=1;
+          default:begin illegal=1; mem_re=0; end      // no memory access
         endcase
       end
       OP_STORE: begin
-        mem_we=1; id_imm=imm_s; alu_op=ALU_ADD; uses_rs2=1;
+        mem_we=1; uses_rs2=1;
         unique case (funct3)
           3'b000:mem_width=2'd0; 3'b001:mem_width=2'd1; 3'b010:mem_width=2'd2;
-          default:illegal=1;
+          default:begin illegal=1; mem_we=0; end
         endcase
       end
       OP_OPIMM: begin
-        reg_we=1; id_imm=imm_i;
+        reg_we=1;
         unique case (funct3)
           3'b000:alu_op=ALU_ADD; 3'b010:alu_op=ALU_SLT; 3'b011:alu_op=ALU_SLTU;
           3'b100:alu_op=ALU_XOR; 3'b110:alu_op=ALU_OR;  3'b111:alu_op=ALU_AND;
-          3'b001:begin alu_op=ALU_SLL; if(funct7!=0)illegal=1; id_imm={27'b0,shamt_i}; end
-          3'b101:begin id_imm={27'b0,shamt_i};
-                       if(funct7==7'b0000000)alu_op=ALU_SRL;
+          3'b001:begin alu_op=ALU_SLL; if(funct7!=0)illegal=1; end
+          3'b101:begin if(funct7==7'b0000000)alu_op=ALU_SRL;
                        else if(funct7==7'b0100000)alu_op=ALU_SRA;
                        else illegal=1; end
           default:illegal=1;

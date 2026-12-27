@@ -2,10 +2,8 @@
 // mist_es_fpga.sv — Synthesizable FPGA SoC for MIST-ES (RV32IMC).
 //
 // Self-contained, board-independent SoC for real-hardware bring-up:
-//   * Unified distributed-RAM (LUTRAM, async/combinational read) holding code +
-//     data + stack, $readmemh-initialised from MEMFILE at synthesis. Distributed
-//     RAM keeps the zero-latency read the core expects (block RAM would need the
-//     mem_stall path); fine for a demo-sized image, bump MEM_WORDS as needed.
+//   * Unified block RAM holding code + data + stack, $readmemh-initialised from
+//     MEMFILE at synthesis. The core's synchronous ports connect to it directly.
 //   * Real synthesizable UART (synthesizable 8-N-1) @ 0x1000_0000.
 //   * 8 user LEDs @ 0x2000_1000; tohost @ 0x2000_0000 (sim/bring-up handshake).
 //   * Minimal CLINT (msip/mtime/mtimecmp) @ 0x0200_0000 for timer/soft IRQ.
@@ -26,7 +24,7 @@ module mist_es_fpga
 #(
   parameter int CLK_HZ     = 50_000_000,
   parameter int UART_BAUD  = 115_200,
-  parameter int MEM_WORDS  = 32768,         // 128 KB unified RAM (distributed)
+  parameter int MEM_WORDS  = 32768,         // 128 KB unified RAM
   parameter     MEMFILE    = "",            // firmware .mem ($readmemh) for synthesis
   parameter bit SECURE     = 1'b0
 )(
@@ -54,9 +52,9 @@ module mist_es_fpga
   // ---- core <-> bus --------------------------------------------------------
   wire [31:0] imem_addr, imem_rdata;
   wire [31:0] dmem_addr, dmem_wdata;
-  wire        dmem_re, dmem_we;
+  wire        imem_en, dmem_re, dmem_we;
   wire [3:0]  dmem_be;
-  logic [31:0] dmem_rdata;
+  wire  [31:0] dmem_rdata;
 
   // ---- debug module wires --------------------------------------------------
   wire        dbg_haltreq, dbg_resumereq, dbg_halted, ndmreset;
@@ -70,16 +68,6 @@ module mist_es_fpga
 
   wire core_rst = rst | ndmreset;
 
-  // ---- 1-cycle memory stall logic ------------------------------------------
-  wire mem_req;
-  reg mem_stall_q;
-  always_ff @(posedge clk) begin
-    if (core_rst) mem_stall_q <= 1'b0;
-    else if (mem_req && !mem_stall_q) mem_stall_q <= 1'b1;
-    else mem_stall_q <= 1'b0;
-  end
-  wire mem_stall = (mem_req && !mem_stall_q);
-
   // ---- CLINT ---------------------------------------------------------------
   reg  [63:0] mtime, mtimecmp;
   reg         msip;
@@ -88,11 +76,11 @@ module mist_es_fpga
 
   mist_es_core #(.SECURE(SECURE)) u_core (
     .clk(clk), .rst(core_rst),
-    .imem_addr(imem_addr), .imem_rdata(imem_rdata),
+    .imem_addr(imem_addr), .imem_en(imem_en), .imem_rdata(imem_rdata),
     .dmem_addr(dmem_addr), .dmem_re(dmem_re), .dmem_we(dmem_we),
     .dmem_be(dmem_be), .dmem_wdata(dmem_wdata), .dmem_rdata(dmem_rdata),
     .irq_timer(irq_timer), .irq_soft(irq_soft), .irq_ext(1'b0),
-    .mem_stall(mem_stall), .mem_req(mem_req),
+    .mem_stall(1'b0),
     .retire_valid(), .retire_pc(), .retire_instr(),
     .retire_rd_we(), .retire_rd(), .retire_rd_val(),
     .dbg_haltreq(dbg_haltreq), .dbg_resumereq(dbg_resumereq), .dbg_halted(dbg_halted),
@@ -116,7 +104,7 @@ module mist_es_fpga
   // ---- instruction fetch (synchronous read) --------------------------------
   reg [31:0] imem_rdata_q;
   always_ff @(posedge clk) begin
-    imem_rdata_q <= mem[imem_addr[AW+1:2]];
+    if (imem_en) imem_rdata_q <= mem[imem_addr[AW+1:2]];
     if (1'b0) begin
       mem[imem_addr[AW+1:2]][ 7: 0] <= 8'h0;
       mem[imem_addr[AW+1:2]][15: 8] <= 8'h0;
@@ -168,13 +156,14 @@ module mist_es_fpga
     if (we[3]) mem[portB_addr][31:24] <= portB_wdata[31:24];
   end
 
-  // ---- data read mux (synchronous RAM read) --------------------------------
-  always_comb begin
-    if      (uart_sel)  dmem_rdata = {24'h0, uart_rdata};
-    else if (clint_sel) dmem_rdata = clint_rdata;
-    else if (in_ram)    dmem_rdata = portB_rdata_q;
-    else                dmem_rdata = 32'h0;
+  // ---- data read mux (the devices are read in the address cycle, like the RAM) ---
+  logic        rd_ram_q;
+  logic [31:0] rd_dev_q;
+  always_ff @(posedge clk) if (dmem_re) begin
+    rd_ram_q <= in_ram && !uart_sel && !clint_sel;
+    rd_dev_q <= uart_sel ? {24'h0, uart_rdata} : clint_sel ? clint_rdata : 32'h0;
   end
+  assign dmem_rdata = rd_ram_q ? portB_rdata_q : rd_dev_q;
 
   // ---- writes (core data port) + CLINT/LED/tohost --------------------------
   always_ff @(posedge clk) begin

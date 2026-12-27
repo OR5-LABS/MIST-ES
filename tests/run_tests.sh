@@ -18,7 +18,7 @@ mode="${1:-check}"
 TARGETS="build.sh:sim build.sh:cosim build.sh:rvfi build.sh:debug build.sh:debugs
          build.sh:arch build.sh:archs
          build.sh:pmp build.sh:epmp build.sh:upriv build.sh:mml
-         build.sh:ecc build.sh:axil build.sh:fpga"
+         build.sh:ecc build.sh:rsel build.sh:axil build.sh:fpga"
 
 count() {  # $1 = log -> "pass fail"
   local p f

@@ -6,6 +6,7 @@
 
 module mist_es_rvc (
   input  wire logic [15:0] instr16,
+  input  wire logic [15:0] upper16,          // the halfword after it: a 32-bit instruction passes through
   output      logic [31:0] instr32,
   output wire logic        is_compressed,
   output      logic        decomp_illegal
@@ -40,7 +41,7 @@ module mist_es_rvc (
   logic [7:2]  swsp_off;
 
   always_comb begin
-    instr32        = {16'b0, instr16};
+    instr32        = {upper16, instr16};
     decomp_illegal = 1'b0;
     nzuimm    = 10'h0; lw_off    = 7'h0;  nzimm6    = 6'h0;
     j_off     = 11'h0; nzimm16   = 10'h0; lui_nzimm = 6'h0;
@@ -186,7 +187,7 @@ module mist_es_rvc (
         end
 
         default: begin
-          instr32 = {16'b0, instr16}; decomp_illegal = 1'b0;
+          instr32 = {upper16, instr16}; decomp_illegal = 1'b0;
         end
       endcase
     end
@@ -195,3 +196,28 @@ module mist_es_rvc (
 endmodule
 
 `default_nettype wire
+
+// ---- register numbers of an instruction word, before it is expanded ------------------
+// rs1 and rs2 of the instruction that mist_es_rvc makes from w[15:0] (or of a 32-bit one),
+// wherever that instruction uses them; much shorter than going through the expansion.
+// zero1 / zero2: the operand is x0, whatever the number says.
+module mist_es_rsel (
+  input  logic [31:0] w,        // instruction at bit 0
+  output logic [4:0]  rs1,
+  output logic [4:0]  rs2,
+  output logic        zero1,
+  output logic        zero2
+);
+  wire [4:0] rd = w[11:7], p1 = {2'b01, w[9:7]}, p2 = {2'b01, w[4:2]};
+  always_comb begin
+    case (w[1:0])
+      2'b00:   begin rs1 = (w[15:13] == 3'b000) ? 5'd2 : p1; rs2 = p2;     end   // ADDI4SPN; LW, SW
+      2'b01:   begin rs1 = w[15] ? p1 : rd;                  rs2 = p2;     end
+      2'b10:   begin rs1 = w[14] ? 5'd2 : rd;                rs2 = w[6:2]; end   // LWSP, SWSP: x2
+      default: begin rs1 = w[19:15];                         rs2 = w[24:20]; end
+    endcase
+    zero1 = (w[1:0] == 2'b01 && w[15:13] == 3'b010) ||                           // LI
+            (w[1:0] == 2'b10 && w[15:12] == 4'b1000 && w[6:2] != 5'd0);          // MV
+    zero2 = (w[1:0] == 2'b01 && w[15:14] == 2'b11);                              // BEQZ, BNEZ
+  end
+endmodule
