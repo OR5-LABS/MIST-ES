@@ -1,0 +1,58 @@
+Implementation of the MIST-ES benchmark SoC, Arty A7-100T (xc7a100tcsg324-1), Vivado 2023.2, RTL 98509d5
+RESULT clk=50MHz WNS=0.933 WHS=0.083
+
+Slowest paths
+Slack (MET) :             0.933ns  (required time - arrival time)
+  Source:                 u_soc/imem_rdata_reg_14/CLKARDCLK
+  Destination:            u_soc/u_core/instr_reg[9]/D
+  Data Path Delay:        8.834ns  (logic 3.446ns (39.010%)  route 5.388ns (60.990%))
+  Logic Levels:           8  (LUT3=2 LUT4=1 LUT5=1 LUT6=4)
+Slack (MET) :             0.946ns  (required time - arrival time)
+  Source:                 u_soc/imem_rdata_reg_0/CLKBWRCLK
+  Destination:            u_soc/u_core/g_rf.u_rf/regs_reg_r2_0_31_6_11/RAMB/I
+  Data Path Delay:        8.623ns  (logic 3.505ns (40.648%)  route 5.118ns (59.352%))
+  Logic Levels:           5  (LUT3=1 LUT4=1 LUT5=1 LUT6=2)
+Slack (MET) :             0.951ns  (required time - arrival time)
+  Source:                 u_soc/imem_rdata_reg_0/CLKBWRCLK
+  Destination:            u_soc/u_core/g_rf.u_rf/regs_reg_r1_0_31_6_11/RAMB/I
+  Data Path Delay:        8.622ns  (logic 3.505ns (40.650%)  route 5.117ns (59.350%))
+  Logic Levels:           5  (LUT3=1 LUT4=1 LUT5=1 LUT6=2)
+Slack (MET) :             0.961ns  (required time - arrival time)
+  Source:                 u_soc/imem_rdata_reg_14/CLKARDCLK
+  Destination:            u_soc/u_core/instr_reg[5]/D
+  Data Path Delay:        8.769ns  (logic 3.446ns (39.296%)  route 5.323ns (60.704%))
+  Logic Levels:           8  (LUT3=2 LUT4=1 LUT5=1 LUT6=4)
+Slack (MET) :             0.989ns  (required time - arrival time)
+  Source:                 u_soc/imem_rdata_reg_14/CLKARDCLK
+  Destination:            u_soc/u_core/instr_reg[11]/D
+  Data Path Delay:        8.740ns  (logic 3.446ns (39.427%)  route 5.294ns (60.572%))
+  Logic Levels:           8  (LUT3=2 LUT4=1 LUT5=1 LUT6=4)
+
+Timing summary
+| Design Timing Summary
+| ---------------------
+------------------------------------------------------------------------------------------------
+
+    WNS(ns)      TNS(ns)  TNS Failing Endpoints  TNS Total Endpoints      WHS(ns)      THS(ns)  THS Failing Endpoints  THS Total Endpoints     WPWS(ns)     TPWS(ns)  TPWS Failing Endpoints  TPWS Total Endpoints
+    -------      -------  ---------------------  -------------------      -------      -------  ---------------------  -------------------     --------     --------  ----------------------  --------------------
+      0.933        0.000                      0                 3417        0.083        0.000                      0                 3417        3.000        0.000                       0                   885
+
+
+All user specified timing constraints are met.
+
+
+Utilization by hierarchy
+| Design       : arty_top
++-----------------+-----------------+------------+------------+---------+------+-----+--------+--------+------------+
+|     Instance    |      Module     | Total LUTs | Logic LUTs | LUTRAMs | SRLs | FFs | RAMB36 | RAMB18 | DSP Blocks |
++-----------------+-----------------+------------+------------+---------+------+-----+--------+--------+------------+
+| arty_top        |           (top) |       2473 |       2429 |      44 |    0 | 744 |     24 |      0 |          4 |
+|   (arty_top)    |           (top) |          1 |          1 |       0 |    0 |   4 |      0 |      0 |          0 |
+|   u_soc         |        arty_soc |       2472 |       2428 |      44 |    0 | 740 |     24 |      0 |          4 |
+|     (u_soc)     |        arty_soc |         47 |         47 |       0 |    0 |  94 |     24 |      0 |          0 |
+|     u_core      |    mist_es_core |       2430 |       2386 |      44 |    0 | 646 |      0 |      0 |          4 |
+|       (u_core)  |    mist_es_core |        252 |        252 |       0 |    0 | 118 |      0 |      0 |          0 |
+|       g_rf.u_rf | mist_es_regfile |       1286 |       1242 |      44 |    0 |   0 |      0 |      0 |          0 |
+|       u_csr     |     mist_es_csr |        533 |        533 |       0 |    0 | 291 |      0 |      0 |          0 |
+|       u_md      |  mist_es_muldiv |        365 |        365 |       0 |    0 | 237 |      0 |      0 |          4 |
++-----------------+-----------------+------------+------------+---------+------+-----+--------+--------+------------+

@@ -4,7 +4,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/ISA-RV32IMC-green" alt="ISA"/>
-  <img src="https://img.shields.io/badge/Extensions-Zicsr-blue" alt="Extensions"/>
+  <img src="https://img.shields.io/badge/Extensions-Zicsr%20%7C%20Zifencei%20%7C%20Zicntr-blue" alt="Extensions"/>
   <img src="https://img.shields.io/badge/License-MIT-green" alt="License"/>
   <a href="https://www.linkedin.com/company/open-risc-v/"><img src="https://img.shields.io/badge/LinkedIn-Follow-0077B5" alt="LinkedIn Follow"/></a>
   <a href="https://or5.org"><img src="https://img.shields.io/badge/Visit-or5.org-brightgreen?logo=google-chrome" alt="Visit or5.org"/></a>
@@ -22,7 +22,7 @@ A compact **RV32IMC** core for embedded control planes, secure boot ROMs and res
 
 | | |
 | :--- | :--- |
-| **ISA** | `RV32IMC_Zicsr` |
+| **ISA** | `RV32IMC_Zicsr_Zifencei_Zicntr` |
 | **Microarchitecture** | Multi-cycle FSM, non-pipelined, deterministic |
 | **Privilege Modes** | Machine (M); optional User (U) in `SECURE` configuration |
 | **Bus Interfaces** | Native memory port + AXI4-Lite master/slave bridge |
@@ -34,33 +34,53 @@ A compact **RV32IMC** core for embedded control planes, secure boot ROMs and res
 ## Features
 
 - **Misaligned loads and stores** complete in hardware as two memory accesses, without a trap
+- **Precise interrupts:** software, timer and external; one that a CSR write or `MRET` enables is taken before the next instruction
 - **Debugger functions:** halt, resume, single-step, register and CSR inspection, system-bus memory access
+- **PMP check of every word** of an instruction fetch, load or store, before any memory access (`SECURE`)
 - **Smepmp rules:** Machine Mode Lockdown (`MML`), Machine Mode Whitelist Policy (`MMWP`), Rule Locking Bypass (`RLB`)
 - **Plain SystemVerilog** without proprietary IP
 
 ---
 
-## Resource Utilization
+## Performance
 
-Synthesized and implemented using **AMD Vivado 2023.2** for the `xc7a100tcsg324-1`.
+Measured on a Digilent Arty A7-100T at 50 MHz, default configuration, code and data in on-chip block RAM, GCC 14.2.0. CoreMark uses the unmodified EEMBC sources and runs for more than 10 seconds; Dhrystone is built without inlining.
 
-| Configuration | LUTs | BRAM | DSP |
-| :--- | :---: | :---: | :---: |
-| **Default** (`RV32IMC`, M-mode) | 2,611 | 0 | 4 |
-| **SECURE** (`M+U`, 8-region PMP/Smepmp, ECC) | 4,980 | 0 | 4 |
+| Benchmark | Score | at 50 MHz |
+| :--- | :---: | :---: |
+| CoreMark, `rv32im` | **1.842 CoreMark/MHz** | 92.1 CoreMark |
+| Dhrystone 2.1 | **0.752 DMIPS/MHz** | 37.6 DMIPS |
+
+The core reads memory in the same cycle as the address, or waits for a slower memory (`mem_stall`). The board design uses block RAMs that read on the falling clock edge; the scores apply to such a memory.
+
+Board logs and the steps to reproduce the scores: [fpga/arty_bench/](fpga/arty_bench/).
 
 ---
 
-## Benchmark Metrics
+## FPGA Implementation
 
-Measured on FPGA **Arty A7-100T**.
+Core only, placed and routed with AMD Vivado 2023.2 for the Artix-7 `xc7a100tcsg324-1` (slowest speed grade).
 
-| Benchmark | At 50 MHz |
-| :--- | :--- |
-| **CoreMark 1.0** (1,000 iter) | **1.18 CoreMark/MHz** |
-| **Dhrystone 2.1** (100,000 runs) | **0.388 DMIPS/MHz**|
+| | Default | `SECURE` |
+| :--- | :---: | :---: |
+| Clock (timing met) | 50 MHz | 40 MHz |
+| LUTs | 2,430 | 4,062 |
+| Registers | 646 | 992 |
+| DSP blocks | 4 | 4 |
+| Block RAM | 0 | 0 |
 
-Detailed results: **[tests.md](tests.md)**
+---
+
+## Verification
+
+| Method | Default | `SECURE` |
+| :--- | :---: | :---: |
+| RISC-V architecture tests (`riscv-arch-test`, Sail reference) | **132 / 132** | **210 / 210** |
+| Random programs compared with Spike, instructions | 2,000,000 | 2,091,944 |
+| Upstream `riscv-tests` | 66 / 68 | 67 / 68 |
+| Formal proof: no access that the PMP or Smepmp rules deny | – | proved |
+
+The other `riscv-tests` programs need trigger registers or, in the default configuration, PMP. Details: [tests.md](tests.md).
 
 ---
 
@@ -70,7 +90,7 @@ Detailed results: **[tests.md](tests.md)**
 | :--- | :--- | :--- |
 | **Icarus Verilog** | 12.0 or later | Core simulation (`iverilog` / `vvp`) |
 | **Python** | 3.10 or later | Test-program builders and co-simulation |
-| **RISC-V GCC** | 13.0 or later (`riscv-none-elf-*` or `riscv64-unknown-elf-*`) | Compiling SECURE (`pmp`/`epmp`/`upriv`/`mml`) and FPGA test firmware |
+| **RISC-V GCC** | 13.0 or later (`riscv-none-elf-*` or `riscv64-unknown-elf-*`) | Compiling SECURE (`archs`/`pmp`/`epmp`/`upriv`/`mml`) and FPGA test firmware |
 | **Vivado** | 2023.2 *(optional)* | FPGA builds |
 
 Set `RISCV_TC=/path/to/toolchain/bin` to point at a non-`PATH` toolchain.
@@ -80,10 +100,13 @@ Set `RISCV_TC=/path/to/toolchain/bin` to point at a non-`PATH` toolchain.
 ## Build & Test
 
 ```bash
-./build.sh            # smoke test (halting at cycle 431 with tohost = 1)
+./build.sh            # smoke test
 ./build.sh cosim      # co-simulate against the golden RV32IM ISA model
 ./build.sh rvfi       # RISC-V Formal Interface trace self-check
 ./build.sh debug      # JTAG DTM + Debug Module bit-bang verification
+./build.sh debugs     # the same with the SECURE config
+./build.sh arch       # trap, interrupt, CSR and encoding rules
+./build.sh archs      # the same plus PMP and User mode rules, SECURE config
 ./build.sh pmp        # SECURE config: User mode + PMP test program
 ./build.sh epmp       # SECURE config: Smepmp (mseccfg) rules test
 ./build.sh upriv      # SECURE config: U-mode CSR / MRET privilege checks
@@ -109,7 +132,7 @@ MIST-ES ships in two build-time configurations, selected by the `SECURE` RTL par
 | :--- | :--- | :--- |
 | **Privilege Modes** | Machine (M) only | Machine (M) + User (U) |
 | **Memory Protection** | — | 8-region PMP + Smepmp (`mseccfg`: MML, MMWP, RLB) |
-| **Register File** | Plain 32×32-bit GPR | SECDED (39, 32) ECC protected |
+| **Register File** | Plain 32×32-bit GPR | SECDED (39, 32) ECC; corrects single-bit errors |
 | **Target Use Case** | Smallest area footprint | Isolation, security, high reliability |
 | **`misa` U-bit** | Not set | Set (bit 20 = 1) |
 | **Locked PMP Regions** | — | Enforced on Machine mode as well |
@@ -130,8 +153,10 @@ MIST-ES/
 ├── tb/                         testbenches (tb_mist_es.sv, RVFI, debug, ECC, AXI)
 ├── tests/                      regression test runner and baseline
 │   ├── run_tests.sh            automated regression runner (checks against tests/expected.txt)
-│   └── expected.txt            golden regression test verdicts baseline
-├── fpga/                       FPGA top-level SoC wrapper + Digilent Arty A7-100T XDC constraints
+│   ├── expected.txt            expected verdicts
+│   └── formal/                 proof of the PMP access rules
+├── verif/                      architecture tests and comparison with Spike: set-up and results
+├── fpga/                       FPGA top-level SoC wrapper, Digilent Arty A7-100T constraints, benchmarks (arty_bench/)
 ├── programs/                   assembly smoke test builders
 ├── sw/                         firmware, binary-to-hex utilities, bring-up tests
 └── tools/                      golden Python ISA model + co-simulation driver
