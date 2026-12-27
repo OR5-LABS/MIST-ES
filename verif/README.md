@@ -33,3 +33,6 @@ Comparison with Spike (`7d673bdd2582a39e39d128167c80d0e068124f5d`, built as stat
 ```bash
 verif/spike/run.sh $SPIKE $SPIKE/build $W/spike 1000 200 10000
 ```
+
+This runs both configurations with a memory that is always ready and with random wait states, and `SECURE=1` with wrong bits in the
+register file. `CONF` selects single runs: `CONF=1_0_1` is `SECURE=1`, no wait states, wrong bits.

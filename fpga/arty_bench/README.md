@@ -1,12 +1,12 @@
 # MIST-ES benchmarks on the Digilent Arty A7-100T
 
 A minimal SoC around the core in this repository: 64 KB program and 32 KB data memory in block RAM,
-a cycle counter and a UART. The core expects read data in the same cycle as the address, so the
-block RAMs read on the falling clock edge.
+a cycle counter and a UART. The block RAMs connect directly to the synchronous memory ports of the core.
 
 ```bash
-./bench.sh -f 50            # CoreMark: firmware, bitstream, program, capture the board's report
-./bench.sh -b dhrystone     # Dhrystone 2.1
+./bench.sh -f 120                # CoreMark: firmware, bitstream, program, capture the board's report
+./bench.sh -b dhrystone -f 120   # Dhrystone 2.1
+./bench.sh -s -f 85              # the same with SECURE=1
 
 sw/build.sh coremark -n 10 -o build/cm.mem && ./sim.sh build/cm.mem    # same SoC in Verilator, no board
 ```

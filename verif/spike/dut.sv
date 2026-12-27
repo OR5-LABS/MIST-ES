@@ -46,7 +46,7 @@ module dut #(parameter bit SECURE = 0, STALL = 0, FLIP = 0) (
     .retire_valid(cv), .retire_pc(cpc), .retire_instr(cin), .retire_rd_we(cwe), .retire_rd(crd), .retire_rd_val(cval),
     .dbg_haltreq(1'b0), .dbg_resumereq(1'b0), .dbg_halted(), .dbg_ar_valid(1'b0), .dbg_ar_write(1'b0), .dbg_ar_csr(1'b0),
     .dbg_ar_regno(12'd0), .dbg_ar_wdata(32'd0), .dbg_ar_rdata(), .dbg_ar_done());
-  // FLIP=1 (with SECURE): wrong bits in the register file. Every 8th cycle on average, one word of the storage gets one wrong
+  // FLIP=1 (with SECURE): wrong bits in the register file. Every 13th cycle on average, one word of the storage gets one wrong
   // bit, or is restored if it has one. The ECC must hide this: each code word has at most one wrong bit at any time.
   generate if (SECURE && FLIP) begin : g_flip
     logic [38:0] good [0:31]; logic [31:0] l2; wire [4:0] k = l2[4:0]; logic [31:0] flips = 0, fixes = 0; assign c_flips = flips; assign c_fixes = fixes;

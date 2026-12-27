@@ -25,7 +25,7 @@ A compact **RV32IMC** core for embedded control planes, secure boot ROMs and res
 | **ISA** | `RV32IMC_Zicsr_Zifencei_Zicntr` |
 | **Microarchitecture** | Multi-cycle FSM, non-pipelined, deterministic |
 | **Privilege Modes** | Machine (M); optional User (U) in `SECURE` configuration |
-| **Bus Interfaces** | Native memory port + AXI4-Lite master/slave bridge |
+| **Bus Interfaces** | Native ports for synchronous memory, with wait states + AXI4-Lite master/slave bridge |
 | **Debug** | RISC-V External Debug via JTAG (debug spec 0.13, DTM + DM) |
 | **Target FPGA** | Digilent Arty A7-100T |
 
@@ -44,14 +44,12 @@ A compact **RV32IMC** core for embedded control planes, secure boot ROMs and res
 
 ## Performance
 
-Measured on a Digilent Arty A7-100T at 50 MHz, default configuration, code and data in on-chip block RAM, GCC 14.2.0. CoreMark uses the unmodified EEMBC sources and runs for more than 10 seconds; Dhrystone is built without inlining.
+Measured on a Digilent Arty A7-100T, code and data in on-chip block RAM, GCC 14.2.0. CoreMark uses the unmodified EEMBC sources and runs for more than 10 seconds; Dhrystone is built without inlining.
 
-| Benchmark | Score | at 50 MHz |
+| Benchmark | Default, 120 MHz | `SECURE`, 85 MHz |
 | :--- | :---: | :---: |
-| CoreMark, `rv32im` | **1.842 CoreMark/MHz** | 92.1 CoreMark |
-| Dhrystone 2.1 | **0.752 DMIPS/MHz** | 37.6 DMIPS |
-
-The core reads memory in the same cycle as the address, or waits for a slower memory (`mem_stall`). The board design uses block RAMs that read on the falling clock edge; the scores apply to such a memory.
+| CoreMark, `rv32im` | **1.842 CoreMark/MHz**, 221 CoreMark | 1.646 CoreMark/MHz, 140 CoreMark |
+| Dhrystone 2.1 | **0.751 DMIPS/MHz**, 90.1 DMIPS | 0.639 DMIPS/MHz, 54.3 DMIPS |
 
 Board logs and the steps to reproduce the scores: [fpga/arty_bench/](fpga/arty_bench/).
 
@@ -63,9 +61,9 @@ Core only, placed and routed with AMD Vivado 2023.2 for the Artix-7 `xc7a100tcsg
 
 | | Default | `SECURE` |
 | :--- | :---: | :---: |
-| Clock (timing met) | 50 MHz | 40 MHz |
-| LUTs | 2,430 | 4,062 |
-| Registers | 646 | 992 |
+| Clock (timing met) | 120 MHz | 85 MHz |
+| LUTs | 1,793 | 3,047 |
+| Registers | 749 | 1,083 |
 | DSP blocks | 4 | 4 |
 | Block RAM | 0 | 0 |
 
@@ -76,11 +74,26 @@ Core only, placed and routed with AMD Vivado 2023.2 for the Artix-7 `xc7a100tcsg
 | Method | Default | `SECURE` |
 | :--- | :---: | :---: |
 | RISC-V architecture tests (`riscv-arch-test`, Sail reference) | **132 / 132** | **210 / 210** |
-| Random programs compared with Spike, instructions | 2,000,000 | 2,091,944 |
+| Random programs compared with Spike, instructions | 2,500,000 | 3,819,444 |
 | Upstream `riscv-tests` | 66 / 68 | 67 / 68 |
 | Formal proof: no access that the PMP or Smepmp rules deny | – | proved |
 
 The other `riscv-tests` programs need trigger registers or, in the default configuration, PMP. Details: [tests.md](tests.md).
+
+---
+
+## Memory Interface
+
+Two ports for memories that are read synchronously, such as FPGA block RAM. All signals are used on the rising clock edge.
+
+| Signals | Use |
+| :--- | :--- |
+| `imem_en`, `imem_addr` → `imem_rdata` | Instruction read: address in one cycle, data in the next |
+| `dmem_re`, `dmem_addr` → `dmem_rdata` | Data read, the same |
+| `dmem_we`, `dmem_be`, `dmem_addr`, `dmem_wdata` | Data write, at the end of the cycle |
+| `mem_stall` | 1 while the memory has not finished earlier accesses. The core waits, presents no new access, and takes read data in the first cycle with 0. Tie to 0 for a memory without wait states |
+
+The address of the next instruction goes out in the last cycle of the one before, so a synchronous memory costs no extra cycle. An instruction read and a data write can be presented in the same cycle.
 
 ---
 
@@ -112,6 +125,7 @@ Set `RISCV_TC=/path/to/toolchain/bin` to point at a non-`PATH` toolchain.
 ./build.sh upriv      # SECURE config: U-mode CSR / MRET privilege checks
 ./build.sh mml        # SECURE config: Smepmp Machine Mode Lockdown rules
 ./build.sh ecc        # Register-file SECDED ECC unit test
+./build.sh rsel       # register numbers of all compressed instructions
 ./build.sh axil       # AXI4-Lite bridge protocol validation
 ./build.sh fpga       # FPGA SoC simulation (UART banner + LED blink)
 ./build.sh clean      # remove build artifacts
@@ -133,6 +147,7 @@ MIST-ES ships in two build-time configurations, selected by the `SECURE` RTL par
 | **Privilege Modes** | Machine (M) only | Machine (M) + User (U) |
 | **Memory Protection** | — | 8-region PMP + Smepmp (`mseccfg`: MML, MMWP, RLB) |
 | **Register File** | Plain 32×32-bit GPR | SECDED (39, 32) ECC; corrects single-bit errors |
+| **Loads and stores** | 3 and 2 cycles | 4 and 3 cycles (PMP check) |
 | **Target Use Case** | Smallest area footprint | Isolation, security, high reliability |
 | **`misa` U-bit** | Not set | Set (bit 20 = 1) |
 | **Locked PMP Regions** | — | Enforced on Machine mode as well |

@@ -2,7 +2,7 @@
 
 MIST-ES is a multi-cycle RV32IMC core with Zicsr, Zifencei and Zicntr. The default configuration has
 Machine mode only; `SECURE` adds User mode, 8 PMP regions with Smepmp, and a register file with
-error correction. All results below belong to RTL commit `98509d5`. Simulators: Verilator 5.036
+error correction. All results below belong to RTL commit `b8ec53e`. Simulators: Verilator 5.036
 and Icarus Verilog 12.
 
 ## 1. Summary
@@ -10,16 +10,17 @@ and Icarus Verilog 12.
 | Method | Default | `SECURE` |
 | :--- | :--- | :--- |
 | RISC-V architecture tests (`riscv-arch-test` `ff048d2`, Sail 0.17.1 reference) | **132 / 132** | **210 / 210** |
-| Random programs compared with Spike | 2,000,000 instructions, 0 differences | 2,091,944 instructions, 0 differences |
-| The same with random memory wait states | 500,000 instructions, 0 differences | 599,955 instructions, 0 differences |
+| Random programs compared with Spike | 2,000,000 instructions, 0 differences | 2,102,419 instructions, 0 differences |
+| The same with random memory wait states | 500,000 instructions, 0 differences | 571,911 instructions, 0 differences |
+| The same with wrong bits in the register file | – | 1,145,114 instructions, 0 differences |
 | Upstream `riscv-tests` (`d11abcf`) | 66 / 68 | 67 / 68 |
 | Formal proof of the PMP access rules | – | proved, 8 regions |
-| CoreMark and Dhrystone on the Arty A7-100T | validated, 1.842 CoreMark/MHz and 0.752 DMIPS/MHz at 50 MHz | – |
+| CoreMark and Dhrystone on the Arty A7-100T | validated, 1.842 CoreMark/MHz and 0.751 DMIPS/MHz at 120 MHz | validated, 1.646 CoreMark/MHz and 0.639 DMIPS/MHz at 85 MHz |
 
 ## 2. Repository regression
 
 `./tests/run_tests.sh` compares the exit code and the number of PASS and FAIL lines of every target
-with `tests/expected.txt`. All 14 targets pass.
+with `tests/expected.txt`. All 15 targets pass.
 
 | Target of `build.sh` | What it checks |
 | :--- | :--- |
@@ -30,6 +31,7 @@ with `tests/expected.txt`. All 14 targets pass.
 | `pmp`, `epmp`, `mml` | PMP, `mseccfg.MMWP` and `RLB`, Machine Mode Lockdown |
 | `upriv` | User mode cannot access Machine CSRs or execute `MRET` |
 | `ecc` | Every single-bit error in a stored word is corrected and every double-bit error is detected, for 8 data values |
+| `rsel` | The register numbers taken early from an instruction word, against the full expansion, for all 65,536 halfwords |
 | `axil` | AXI4-Lite bridge |
 | `fpga` | Demo SoC: UART text and LED |
 
@@ -75,10 +77,15 @@ state: privilege, `mstatus`, `mie`, `mtvec`, `mepc`, `mcause`, `mtval`, `mscratc
 
 | Run | Instructions | In User mode | Traps | Interrupts | Differences |
 | :--- | ---: | ---: | ---: | ---: | :---: |
-| Default | 2,000,000 | – | 51,636 | 168,473 | 0 |
-| Default, random wait states | 500,000 | – | 13,164 | 42,302 | 0 |
-| `SECURE` | 2,091,944 | 62,054 | 88,818 | 170,956 | 0 |
-| `SECURE`, random wait states | 599,955 | 17,661 | 22,796 | 49,652 | 0 |
+| Default | 2,000,000 | – | 55,106 | 133,427 | 0 |
+| Default, random wait states | 500,000 | – | 14,280 | 34,708 | 0 |
+| `SECURE` | 2,102,419 | 67,730 | 94,468 | 128,684 | 0 |
+| `SECURE`, random wait states | 571,911 | 19,842 | 25,382 | 34,427 | 0 |
+| `SECURE`, wrong register bits | 572,125 | 19,463 | 23,700 | 38,495 | 0 |
+| `SECURE`, wrong register bits and wait states | 572,989 | 19,347 | 23,600 | 39,751 | 0 |
+
+In the runs with wrong register bits, a bit of a stored word is inverted or restored about every 13th cycle, never two in one word. The core
+repeated 798,244 instructions after a correction and the results did not differ.
 
 The bench accepts behaviour that the specification leaves open, for example that a misaligned access
 is checked by the PMP word by word, and counts each case; the counts are in the log.
@@ -95,6 +102,10 @@ any rules, any `mseccfg`, any interrupts, wait states and debugger actions:
 The rules in the proof are written separately from the RTL. The product of the multiplier is replaced
 by an arbitrary value, because no property depends on it.
 
+**Planted bugs.** 17 errors were put into copies of the RTL, one at a time, mostly in the paths that set the clock: early fetch
+address and register numbers, registered write-back, PMP check in its own cycle, ECC correction, trap CSRs, divider. Each was found by at
+least one of the repository tests, the comparison with Spike, and the proof.
+
 ## 6. Upstream riscv-tests
 
 `rv32ui`, `rv32um`, `rv32uc` and `rv32mi`: 66 of 68 pass in the default configuration, 67 of 68 with `SECURE`.
@@ -106,42 +117,40 @@ by an arbitrary value, because no property depends on it.
 
 ## 7. Benchmarks on the board
 
-Digilent Arty A7-100T at 50 MHz, default configuration, code and data in on-chip block RAM, xPack GCC
-14.2.0, `-march=rv32im_zicsr`. CoreMark uses the unmodified EEMBC sources. Dhrystone 2.1 is built
-without inlining.
+Digilent Arty A7-100T, code and data in on-chip block RAM, xPack GCC 14.2.0, `-march=rv32im_zicsr`. CoreMark uses the
+unmodified EEMBC sources. Dhrystone 2.1 is built without inlining.
 
-| Benchmark | Run | Cycles | Time from cycles | Time measured by the PC | Score |
-| :--- | :--- | ---: | ---: | ---: | :--- |
-| CoreMark 1.0 | 2,500 iterations, CRCs correct | 1,356,933,907 | 27.14 s | 27.15 s | **1.842 CoreMark/MHz** (92.1 CoreMark) |
-| Dhrystone 2.1 | 500,000 runs | 378,000,039 | 7.56 s | 7.57 s | **0.752 DMIPS/MHz** (37.6 DMIPS) |
+| Benchmark | Configuration | Run | Cycles | Time from cycles | Time measured by the PC | Score |
+| :--- | :--- | :--- | ---: | ---: | ---: | :--- |
+| CoreMark 1.0 | Default, 120 MHz | 6,000 iterations, CRCs correct | 3,256,641,681 | 27.14 s | 27.14 s | **1.842 CoreMark/MHz** (221.1 CoreMark) |
+| Dhrystone 2.1 | Default, 120 MHz | 500,000 runs | 378,500,039 | 3.15 s | 3.17 s | **0.751 DMIPS/MHz** (90.1 DMIPS) |
+| CoreMark 1.0 | `SECURE`, 85 MHz | 4,250 iterations, CRCs correct | 2,581,425,817 | 30.37 s | 30.36 s | 1.646 CoreMark/MHz (139.9 CoreMark) |
+| Dhrystone 2.1 | `SECURE`, 85 MHz | 500,000 runs | 445,000,042 | 5.24 s | 5.23 s | 0.639 DMIPS/MHz (54.3 DMIPS) |
 
 The time measured by the PC is the interval between the UART lines printed at the start and at the
 end of the run.
 
-**Memory timing.** The board design answers in the same cycle as the address, with block RAMs that
-read on the falling clock edge. The core also works with slower memory, at a lower score.
+**Memory timing.** The block RAMs are read synchronously on the rising edge, address in one cycle and data in the next, without wait
+states. The core also works with slower memory, at a lower score.
 
 **Compiler options.** CoreMark: `-O3 -funroll-all-loops -finline-limit=10000 --param max-inline-insns-auto=200 -mbranch-cost=1 -fno-code-hoisting -fno-if-conversion2`. Dhrystone: `-O3 -fno-inline -mbranch-cost=1 -fno-code-hoisting -fno-if-conversion2`.
-
-Earlier versions of this report gave 1.18 CoreMark/MHz and 0.388 DMIPS/MHz, from runs of 10 iterations
-and 1,000 runs. Built with older, less aggressive options, the programs score 1.42 CoreMark/MHz and 0.53
-DMIPS/MHz on the present board design (simulation).
 
 Logs: [fpga/arty_bench/results/](fpga/arty_bench/results/).
 
 ## 8. Instruction timing
 
-Clock cycles with fetch, measured in simulation with a memory that answers in the same cycle:
+Clock cycles with fetch, measured in simulation over 16 instructions each, memory without wait states:
 
-| Instruction | Cycles |
-| :--- | :---: |
-| ALU, branch, jump, CSR access | 2 |
-| Load | 3, misaligned over two words 4 |
-| Store | 2, misaligned over two words 3 |
-| Multiply | 4 |
-| Divide, remainder | 36, by zero 4 |
+| Instruction | Default | `SECURE` |
+| :--- | :---: | :---: |
+| ALU, shift, branch, jump, CSR access | 2 | 2 |
+| Load / over two words | 3 / 4 | 4 / 7 |
+| Store / over two words | 2 / 3 | 3 / 6 |
+| Multiply | 4 | 4 |
+| Divide / remainder | 37 / 38 | 37 / 38 |
 
-A 32-bit instruction that starts in the middle of a word takes one more cycle to fetch.
+A 32-bit instruction that starts in the middle of a word takes one more cycle to fetch. With `SECURE`, an instruction that reads
+a register with a wrong bit takes two more cycles.
 
 ## 9. FPGA implementation
 
@@ -149,10 +158,10 @@ AMD Vivado 2023.2, `xc7a100tcsg324-1`, benchmark SoC after place and route, timi
 
 | | Default | `SECURE` |
 | :--- | ---: | ---: |
-| Clock | 50 MHz | 40 MHz |
-| Worst setup, hold slack | +0.933, +0.083 ns | +0.096, +0.106 ns |
-| LUTs | 2,430 | 4,062 |
-| Registers | 646 | 992 |
+| Clock | 120 MHz | 85 MHz |
+| Worst setup, hold slack | +0.035, +0.123 ns | +0.109, +0.122 ns |
+| LUTs | 1,793 | 3,047 |
+| Registers | 749 | 1,083 |
 | DSP blocks | 4 | 4 |
 | Block RAM | 0 | 0 |
 
@@ -161,8 +170,9 @@ AMD Vivado 2023.2, `xc7a100tcsg324-1`, benchmark SoC after place and route, timi
 ```bash
 ./tests/run_tests.sh                            # section 2, needs Icarus Verilog and a RISC-V GCC
 tests/formal/pmp_access.sh <work dir>           # section 5, needs yosys with slang and Boolector
-fpga/arty_bench/bench.sh -f 50                  # CoreMark on the board
-fpga/arty_bench/bench.sh -b dhrystone -f 50    # Dhrystone on the board
+fpga/arty_bench/bench.sh -f 120                 # CoreMark on the board
+fpga/arty_bench/bench.sh -b dhrystone -f 120    # Dhrystone on the board
+fpga/arty_bench/bench.sh -s -f 85               # CoreMark with SECURE=1
 ```
 
 Architecture tests and the comparison with Spike: [verif/README.md](verif/README.md).

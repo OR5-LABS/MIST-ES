@@ -1,0 +1,251 @@
+Verification results, MIST-ES, all in simulation or formal proof
+RTL: commit b8ec53e. Simulator: Verilator 5.036 and Icarus Verilog 12. Test programs other than the
+certification tests: GCC 14.2.0.
+
+Repository tests (tests/run_tests.sh) from a fresh clone, GCC 13.2.0
+PASS    build.sh:sim
+PASS    build.sh:cosim
+PASS    build.sh:rvfi
+PASS    build.sh:debug
+PASS    build.sh:debugs
+PASS    build.sh:arch
+PASS    build.sh:archs
+PASS    build.sh:pmp
+PASS    build.sh:epmp
+PASS    build.sh:upriv
+PASS    build.sh:mml
+PASS    build.sh:ecc
+PASS    build.sh:rsel
+PASS    build.sh:axil
+PASS    build.sh:fpga
+
+Certification tests (riscv-arch-test ff048d2, Sail RISC-V model 0.17.1, GCC 15.2.0-1)
+Default: RV32IMC, Zicsr, Zifencei, Zicntr, machine mode
+priv/Exceptions              5/5
+priv/Interrupts              12/12
+priv/Sm                      29/29
+rv32i/I                      39/39
+rv32i/M                      8/8
+rv32i/Zca                    26/26
+rv32i/Zicntr                 2/2
+rv32i/Zicsr                  6/6
+rv32i/Zifencei               1/1
+rv32i/Zmmul                  4/4
+TOTAL 132/132 passed
+
+SECURE=1: the same with User mode and PMP
+priv/Exceptions              6/6
+priv/Interrupts              22/22
+priv/PMP                     58/58
+priv/Sm                      29/29
+priv/U                       9/9
+rv32i/I                      39/39
+rv32i/M                      8/8
+rv32i/Zca                    26/26
+rv32i/Zicntr                 2/2
+rv32i/Zicsr                  6/6
+rv32i/Zifencei               1/1
+rv32i/Zmmul                  4/4
+TOTAL 210/210 passed
+
+Comparison with Spike 7d673bd, random programs (verif/spike)
+== SECURE=0
+OK seeds 10000..10199: 2000000 instructions equal to Spike (0 below M-mode), 55106 traps, 133427 interrupts, 7652675 cycles
+  cause 11: 2684
+  cause 2: 47392
+  cause 3: 5030
+  interrupt 11: 56748
+  interrupt 3: 42360
+  interrupt 7: 34319
+  interrupt directly after the CSR write or xRET that enables or could enable it: 113324
+  accepted: marchid is chosen by the implementation: 233
+  accepted: mcycle counts clock cycles: 981
+  accepted: mip shows the interrupt lines: 87
+  accepted: mtvec.MODE is WARL: this core has direct mode only: 100
+== SECURE=1
+OK seeds 10000..10249: 2102419 instructions equal to Spike (67730 below M-mode), 94468 traps, 128684 interrupts, 7230652 cycles
+  cause 1: 18254
+  cause 11: 1427
+  cause 2: 31090
+  cause 3: 3207
+  cause 5: 19126
+  cause 7: 18214
+  cause 8: 3150
+  instruction over two words directly after a write to mseccfg: 699
+  instruction over two words directly after a write to mstatus: 24799
+  instruction over two words directly after a write to pmpaddr: 8235
+  instruction over two words directly after a write to pmpcfg: 14660
+  interrupt 11: 54423
+  interrupt 3: 42186
+  interrupt 7: 32075
+  interrupt directly after the CSR write or xRET that enables or could enable it: 111750
+  load or store over two words directly after a write to mseccfg: 636
+  load or store over two words directly after a write to mseccfg, denied: 745
+  load or store over two words directly after a write to mstatus: 991
+  load or store over two words directly after a write to mstatus, denied: 3223
+  load or store over two words directly after a write to pmpaddr: 637
+  load or store over two words directly after a write to pmpaddr, denied: 1165
+  load or store over two words directly after a write to pmpcfg: 525
+  load or store over two words directly after a write to pmpcfg, denied: 2842
+  accepted: marchid is chosen by the implementation: 107
+  accepted: mcycle counts clock cycles: 367
+  accepted: mip shows the interrupt lines: 34
+  accepted: misaligned access over two PMP rules: each word is allowed, the core splits the access: 4238
+  accepted: misaligned access, second word denied: mtval is the address of that word: 1844
+  accepted: mtvec.MODE is WARL: this core has direct mode only: 125
+== SECURE=0, random wait states
+OK seeds 20000..20049: 500000 instructions equal to Spike (0 below M-mode), 14280 traps, 34708 interrupts, 2589921 cycles
+  cause 11: 488
+  cause 2: 12659
+  cause 3: 1133
+  interrupt 11: 14077
+  interrupt 3: 11159
+  interrupt 7: 9472
+  interrupt directly after the CSR write or xRET that enables or could enable it: 28100
+  accepted: marchid is chosen by the implementation: 29
+  accepted: mcycle counts clock cycles: 218
+  accepted: mip shows the interrupt lines: 29
+  accepted: mtvec.MODE is WARL: this core has direct mode only: 25
+== SECURE=1, random wait states
+OK seeds 20000..20064: 571911 instructions equal to Spike (19842 below M-mode), 25382 traps, 34427 interrupts, 2722545 cycles
+  cause 1: 4056
+  cause 11: 253
+  cause 2: 8968
+  cause 3: 814
+  cause 5: 5364
+  cause 7: 5004
+  cause 8: 923
+  instruction over two words directly after a write to mseccfg: 220
+  instruction over two words directly after a write to mstatus: 6245
+  instruction over two words directly after a write to pmpaddr: 2098
+  instruction over two words directly after a write to pmpcfg: 3597
+  interrupt 11: 14357
+  interrupt 3: 10889
+  interrupt 7: 9181
+  interrupt directly after the CSR write or xRET that enables or could enable it: 28573
+  load or store over two words directly after a write to mseccfg: 178
+  load or store over two words directly after a write to mseccfg, denied: 244
+  load or store over two words directly after a write to mstatus: 273
+  load or store over two words directly after a write to mstatus, denied: 769
+  load or store over two words directly after a write to pmpaddr: 148
+  load or store over two words directly after a write to pmpaddr, denied: 261
+  load or store over two words directly after a write to pmpcfg: 165
+  load or store over two words directly after a write to pmpcfg, denied: 594
+  accepted: marchid is chosen by the implementation: 31
+  accepted: mcycle counts clock cycles: 122
+  accepted: mip shows the interrupt lines: 5
+  accepted: misaligned access over two PMP rules: each word is allowed, the core splits the access: 796
+  accepted: misaligned access, second word denied: mtval is the address of that word: 396
+  accepted: mtvec.MODE is WARL: this core has direct mode only: 32
+== SECURE=1, wrong bits in the register file
+OK seeds 30000..30064: 572125 instructions equal to Spike (19463 below M-mode), 23700 traps, 38495 interrupts, 2531158 cycles
+  cause 1: 3607
+  cause 11: 410
+  cause 2: 8799
+  cause 3: 838
+  cause 5: 4717
+  cause 7: 4455
+  cause 8: 874
+  instruction over two words directly after a write to mseccfg: 207
+  instruction over two words directly after a write to mstatus: 6590
+  instruction over two words directly after a write to pmpaddr: 2268
+  instruction over two words directly after a write to pmpcfg: 4075
+  instructions repeated after an ECC correction: 261326
+  interrupt 11: 16411
+  interrupt 3: 12105
+  interrupt 7: 9979
+  interrupt directly after the CSR write or xRET that enables or could enable it: 32486
+  load or store over two words directly after a write to mseccfg: 222
+  load or store over two words directly after a write to mseccfg, denied: 212
+  load or store over two words directly after a write to mstatus: 231
+  load or store over two words directly after a write to mstatus, denied: 819
+  load or store over two words directly after a write to pmpaddr: 161
+  load or store over two words directly after a write to pmpaddr, denied: 283
+  load or store over two words directly after a write to pmpcfg: 247
+  load or store over two words directly after a write to pmpcfg, denied: 628
+  register file bits changed or restored: 194451
+  accepted: marchid is chosen by the implementation: 44
+  accepted: mcycle counts clock cycles: 89
+  accepted: mip shows the interrupt lines: 15
+  accepted: misaligned access over two PMP rules: each word is allowed, the core splits the access: 1164
+  accepted: misaligned access, second word denied: mtval is the address of that word: 419
+  accepted: mtvec.MODE is WARL: this core has direct mode only: 32
+== SECURE=1, wrong bits in the register file, random wait states
+OK seeds 30000..30064: 572989 instructions equal to Spike (19347 below M-mode), 23600 traps, 39751 interrupts, 3594954 cycles
+  cause 1: 3597
+  cause 11: 409
+  cause 2: 8738
+  cause 3: 830
+  cause 5: 4704
+  cause 7: 4456
+  cause 8: 866
+  instruction over two words directly after a write to mseccfg: 193
+  instruction over two words directly after a write to mstatus: 6479
+  instruction over two words directly after a write to pmpaddr: 2199
+  instruction over two words directly after a write to pmpcfg: 3960
+  instructions repeated after an ECC correction: 536918
+  interrupt 11: 16806
+  interrupt 3: 12406
+  interrupt 7: 10539
+  interrupt directly after the CSR write or xRET that enables or could enable it: 31781
+  load or store over two words directly after a write to mseccfg: 211
+  load or store over two words directly after a write to mseccfg, denied: 209
+  load or store over two words directly after a write to mstatus: 222
+  load or store over two words directly after a write to mstatus, denied: 799
+  load or store over two words directly after a write to pmpaddr: 158
+  load or store over two words directly after a write to pmpaddr, denied: 283
+  load or store over two words directly after a write to pmpcfg: 235
+  load or store over two words directly after a write to pmpcfg, denied: 614
+  register file bits changed or restored: 277460
+  accepted: marchid is chosen by the implementation: 43
+  accepted: mcycle counts clock cycles: 88
+  accepted: mip shows the interrupt lines: 16
+  accepted: misaligned access over two PMP rules: each word is allowed, the core splits the access: 1152
+  accepted: misaligned access, second word denied: mtval is the address of that word: 415
+  accepted: mtvec.MODE is WARL: this core has direct mode only: 32
+
+Upstream riscv-tests (d11abcf; rv32ui, rv32um, rv32uc, rv32mi)
+rv32mi-breakpoint FAIL (test 2)
+rv32mi-pmpaddr FAIL (test 1)
+SECURE=0: 66 / 68
+rv32mi-breakpoint FAIL (test 2)
+SECURE=1: 67 / 68
+
+PMP access rules, k-induction (tests/formal/pmp_access.sh, Boolector)
+PMP access, 8 entries: PROVED (k=3)
+
+Planted bugs, one at a time in a copy of the RTL. Found by: repository tests / PMP proof with 2 entries / Spike
+BLTU and BGEU compare signed
+    tests: cosim; proof: not found; Spike: found, seed 40000 instruction 3947: PC
+remainder not corrected
+    tests: sim cosim rvfi debug debugs axil fpga; proof: not found; Spike: found, seed 40000 instruction 234: register: core we=1 x18=4d8cadab, Spike we
+early register number of C.LWSP
+    tests: rsel; proof: not found; Spike: found, seed 40000 instruction 75: register: core we=1 x13=e7a20213, Spike we=
+early x0 operand of C.MV
+    tests: rsel; proof: not found; Spike: found, seed 40000 instruction 176: register: core we=1 x14=00000000, Spike we
+only the first operand is corrected
+    tests: none; proof: not found; Spike: found, seed 40001 instruction 88: register: core we=1 x12=005c1d2e, Spike we=
+new fetch while the second word of a denied instruction is still being read
+    tests: none; proof: not found; Spike: found, ACCESS WHILE THE MEMORY IS BUSY
+second half of a straddling instruction: the first word is read again
+    tests: archs pmp epmp upriv mml fpga; proof: found; Spike: found, seed 40000 instruction 76: encoding
+interrupt one instruction late after a CSR write
+    tests: arch archs; proof: not found; Spike: found, seed 40001 instruction 3700: interrupt pending and enabled by the CSR
+wrong byte taken in a misaligned load
+    tests: none; proof: not found; Spike: found, seed 40000 instruction 183: register: core we=1 x16=ce9388ac, Spike we
+a write to minstret counts itself
+    tests: none; proof: not found; Spike: found, seed 40002 instruction 3120: register: core we=1 x13=00000bf3, Spike w
+MRET takes effect before the ECC correction
+    tests: none; proof: found; Spike: found, seed 40001 instruction 232: mstatus: core 00000088, Spike 00001880
+address of a denied second word lost
+    tests: archs; proof: not found; Spike: not found in 40,000 instructions of each of 3 runs
+memory access before the PMP result
+    tests: none; proof: found; Spike: found, seed 40002 instruction 300: the core stored something that Spike does
+fetch checked with the data privilege (MPRV)
+    tests: none; proof: found; Spike: found, seed 40002 instruction 267: the core traps, Spike does not
+second word of a misaligned access not checked
+    tests: archs; proof: found; Spike: found, seed 40001 instruction 1231: Spike traps, the core does not
+a trapping instruction writes its result
+    tests: none; proof: found; Spike: found, seed 40000 instruction 110: register: core we=1 x16=00000000, Spike we
+result written half a cycle later
+    tests: sim cosim rvfi debug debugs arch axil fpga; proof: found; Spike: found, seed 40000 instruction 8: register: core we=1 x4=fffffe7a, Spike we=1

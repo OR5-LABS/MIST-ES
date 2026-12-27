@@ -1,0 +1,54 @@
+Implementation of the MIST-ES benchmark SoC with SECURE=1, Arty A7-100T (xc7a100tcsg324-1), Vivado 2023.2, RTL b8ec53e
+RESULT clk=85MHz SECURE=1 WNS=0.109 WHS=0.122
+
+Slowest paths
+Slack (MET) :             0.109ns  (required time - arrival time)
+  Source:                 u_soc/u_core/FSM_sequential_state_reg[0]/C
+  Destination:            u_soc/dram_reg_2_0/WEA[0]
+  Data Path Delay:        10.990ns  (logic 2.265ns (20.609%)  route 8.725ns (79.391%))
+  Logic Levels:           12  (CARRY4=4 LUT3=1 LUT5=1 LUT6=6)
+Slack (MET) :             0.136ns  (required time - arrival time)
+  Source:                 u_soc/u_core/FSM_sequential_state_reg[0]/C
+  Destination:            u_soc/dram_reg_0_0/WEA[0]
+  Data Path Delay:        10.958ns  (logic 2.265ns (20.669%)  route 8.693ns (79.331%))
+  Logic Levels:           12  (CARRY4=4 LUT3=1 LUT5=1 LUT6=6)
+Slack (MET) :             0.139ns  (required time - arrival time)
+  Source:                 u_soc/u_core/FSM_sequential_state_reg[0]/C
+  Destination:            u_soc/dram_reg_3_0/WEA[0]
+  Data Path Delay:        11.062ns  (logic 2.265ns (20.475%)  route 8.797ns (79.525%))
+  Logic Levels:           12  (CARRY4=4 LUT3=1 LUT5=1 LUT6=6)
+Slack (MET) :             0.189ns  (required time - arrival time)
+  Source:                 u_soc/u_core/FSM_sequential_state_reg[0]/C
+  Destination:            u_soc/dram_reg_0_1/WEA[0]
+  Data Path Delay:        10.908ns  (logic 2.265ns (20.765%)  route 8.643ns (79.235%))
+  Logic Levels:           12  (CARRY4=4 LUT3=1 LUT5=1 LUT6=6)
+Slack (MET) :             0.199ns  (required time - arrival time)
+  Source:                 u_soc/u_core/FSM_sequential_state_reg[0]/C
+  Destination:            u_soc/dram_reg_0_1/ENARDEN
+  Data Path Delay:        10.987ns  (logic 2.265ns (20.615%)  route 8.722ns (79.385%))
+  Logic Levels:           12  (CARRY4=4 LUT3=1 LUT4=1 LUT5=1 LUT6=5)
+
+Timing summary
+| Design Timing Summary
+| ---------------------
+------------------------------------------------------------------------------------------------
+
+    WNS(ns)      TNS(ns)  TNS Failing Endpoints  TNS Total Endpoints      WHS(ns)      THS(ns)  THS Failing Endpoints  THS Total Endpoints     WPWS(ns)     TPWS(ns)  TPWS Failing Endpoints  TPWS Total Endpoints
+    -------      -------  ---------------------  -------------------      -------      -------  ---------------------  -------------------     --------     --------  ----------------------  --------------------
+      0.109        0.000                      0                 4631        0.122        0.000                      0                 4631        3.000        0.000                       0                  1351
+
+
+All user specified timing constraints are met.
+
+
+Utilization by hierarchy
++---------------------+---------------------+------------+------------+---------+------+------+--------+--------+------------+
+|       Instance      |        Module       | Total LUTs | Logic LUTs | LUTRAMs | SRLs |  FFs | RAMB36 | RAMB18 | DSP Blocks |
++---------------------+---------------------+------------+------------+---------+------+------+--------+--------+------------+
+| arty_top            |               (top) |       3105 |       3049 |      56 |    0 | 1184 |     24 |      0 |          4 |
+|   u_soc             |            arty_soc |       3104 |       3048 |      56 |    0 | 1180 |     24 |      0 |          4 |
+|     u_core          |        mist_es_core |       3047 |       2991 |      56 |    0 | 1083 |      0 |      0 |          4 |
+|       g_rf_ecc.u_rf | mist_es_regfile_ecc |        172 |        116 |      56 |    0 |    0 |      0 |      0 |          0 |
+|       u_csr         |         mist_es_csr |       1686 |       1686 |       0 |    0 |  643 |      0 |      0 |          0 |
+|       u_md          |      mist_es_muldiv |        228 |        228 |       0 |    0 |  160 |      0 |      0 |          4 |
++---------------------+---------------------+------------+------------+---------+------+------+--------+--------+------------+
