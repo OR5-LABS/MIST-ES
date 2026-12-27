@@ -36,6 +36,7 @@ module mist_es_decode
   output logic            is_ecall,
   output logic            is_ebreak,
   output logic            is_mret,
+  output logic            is_wfi,
   output logic            illegal,
   output logic            uses_rs2,
   output logic [XLEN-1:0] id_imm
@@ -50,7 +51,7 @@ module mist_es_decode
     alu_op=ALU_ADD; br_op=BR_NONE; md_op=MD_MUL; wb_sel=WB_ALU;
     use_pc=0; use_imm=1; reg_we=0; mem_re=0; mem_we=0;
     mem_width=2'd2; mem_unsigned=0; is_branch=0; is_jal=0; is_jalr=0;
-    is_md=0; is_csr=0; is_ecall=0; is_ebreak=0; is_mret=0;
+    is_md=0; is_csr=0; is_ecall=0; is_ebreak=0; is_mret=0; is_wfi=0;
     illegal=0; uses_rs2=0; id_imm=imm_i;
     unique case (opcode)
       OP_LUI:   begin alu_op=ALU_PASS_B; id_imm=imm_u; reg_we=1; end
@@ -115,18 +116,23 @@ module mist_es_decode
 
             3'b110:alu_op=ALU_OR; 3'b111:alu_op=ALU_AND; default:illegal=1;
           endcase
-          if (funct7!=7'b0000000 && funct7!=7'b0100000) illegal=1;
+          if (funct7!=7'b0000000 && !(funct7==7'b0100000 && (funct3==3'b000 || funct3==3'b101))) illegal=1;
         end
       end
       OP_SYSTEM: begin
         if (funct3==3'b000) begin
           unique case (sys_imm12)
             12'h000:is_ecall=1; 12'h001:is_ebreak=1; 12'h302:is_mret=1;
+            12'h105:is_wfi=1;                       // completes at once
             default:illegal=1;
           endcase
-        end else begin is_csr=1; reg_we=1; wb_sel=WB_CSR; end
+          if (instr[19:15]!=5'd0 || instr[11:7]!=5'd0) begin   // reserved
+            is_ecall=0; is_ebreak=0; is_mret=0; is_wfi=0; illegal=1;
+          end
+        end else if (funct3==3'b100) illegal=1;
+        else begin is_csr=1; reg_we=1; wb_sel=WB_CSR; end
       end
-      OP_FENCE: ; // nop
+      OP_FENCE: if (funct3[2:1]!=2'b00) illegal=1;  // FENCE, FENCE.I: memory accesses are already in order
       default: illegal=1;
     endcase
   end

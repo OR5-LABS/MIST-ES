@@ -98,6 +98,22 @@ module tb_mist_es_debug;
     end
   endtask
 
+  task automatic csr_write(input [15:0] regno, input [31:0] d);
+    begin dmi_write(DATA0, d); dmi_write(COMMAND, arcmd(1'b1, regno)); end
+  endtask
+
+  // execute one instruction at address a, wait until the hart has halted again
+  task automatic step_from(input [31:0] a);
+    begin
+      csr_write(16'h07b1, a);
+      csr_write(16'h07b0, 32'h0000_0004);
+      dmi_write(DMCONTROL, 32'h4000_0001);
+      v = 32'd0;
+      for (i=0;i<20;i++) begin dmi_read(DMSTATUS, v); if (v[9]) i = 20; end
+      check("halted after step", {31'd0, v[9]}, 32'd1);
+    end
+  endtask
+
   localparam [6:0] DATA0=7'h04, DMCONTROL=7'h10, DMSTATUS=7'h11,
                    ABSTRACTCS=7'h16, COMMAND=7'h17, SBCS=7'h38,
                    SBADDR0=7'h39, SBDATA0=7'h3c;
@@ -139,7 +155,11 @@ module tb_mist_es_debug;
 
     // (4) read CSR misa + dpc (local debug CSR)
     dmi_write(COMMAND, arcmd(1'b0, 16'h0301)); dmi_read(DATA0, v);
-    check("misa", v, 32'h4000_1104);   // RV32IMC (default build: SECURE off)
+`ifdef MIST_ES_SECURE
+    check("misa", v, 32'h4010_1104);   // RV32IMC + User mode
+`else
+    check("misa", v, 32'h4000_1104);   // RV32IMC
+`endif
     dmi_write(COMMAND, arcmd(1'b0, 16'h07b1)); dmi_read(DATA0, v);  // dpc
     if (v > 32'h8) begin $display("[DBG] FAIL: dpc=%08x out of loop", v); errors=errors+1; end
     else $display("[DBG] ok   dpc = %08x", v);
@@ -196,10 +216,42 @@ module tb_mist_es_debug;
     end
     dmi_write(DATA0, 32'h0); dmi_write(COMMAND, arcmd(1'b1, 16'h07b0)); // clear dcsr.step
 
+    // (9) a single step does not take a pending interrupt (dcsr.stepie = 0)
+    csr_write(16'h0305, 32'h0000_0080);             // mtvec
+    csr_write(16'h0304, 32'h0000_0008);             // mie.MSIE
+    csr_write(16'h0300, 32'h0000_1808);             // mstatus.MIE, MPP = M
+    dut.msip = 1'b1;
+    step_from(32'h0);
+    dmi_write(COMMAND, arcmd(1'b0, 16'h07b1)); dmi_read(DATA0, v);
+    check("dpc after step", v, 32'h4);
+    dut.msip = 1'b0;
+
+    // (10) stepping an instruction that traps stops at the trap handler
+    dut.imem[16] = 32'h0000_0073;                   // ecall at 0x40
+    step_from(32'h40);
+    dmi_write(COMMAND, arcmd(1'b0, 16'h07b1)); dmi_read(DATA0, v);
+    check("dpc after trap", v, 32'h80);
+`ifdef MIST_ES_SECURE
+    // (11) dcsr.prv shows the mode of the halted hart; a load that User mode may not
+    //      even fetch (no PMP rule) traps, and the step ends at the handler
+    dut.imem[17] = 32'h3020_0073;                   // mret at 0x44
+    dut.imem[18] = 32'h0000_2083;                   // lw x1, 0(x0) at 0x48
+    csr_write(16'h0300, 32'h0000_0000);             // MPP = U
+    csr_write(16'h0341, 32'h0000_0048);             // mepc
+    step_from(32'h44);
+    dmi_write(COMMAND, arcmd(1'b0, 16'h07b0)); dmi_read(DATA0, v);
+    check("dcsr.prv in U-mode", v & 32'h3, 32'h0);
+    step_from(32'h48);
+    dmi_write(COMMAND, arcmd(1'b0, 16'h07b1)); dmi_read(DATA0, v);
+    check("dpc after fault", v, 32'h80);
+    dmi_write(COMMAND, arcmd(1'b0, 16'h0342)); dmi_read(DATA0, v);
+    check("mcause", v, 32'h1);
+`endif
+
     if (errors == 0) $display("DEBUG: PASS");
     else             $display("DEBUG: FAIL (%0d errors)", errors);
     $finish;
   end
 
-  initial begin #500000; $display("DEBUG: FAIL (timeout)"); $finish; end
+  initial begin #2000000; $display("DEBUG: FAIL (timeout)"); $finish; end
 endmodule

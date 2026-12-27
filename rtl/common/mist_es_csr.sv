@@ -17,13 +17,18 @@ module mist_es_csr
       (32'b01 << 30) | (1 << 8) /*I*/ | (1 << 12) /*M*/,
   // Security options (default OFF -> M-mode-only cores are byte-identical):
   parameter bit U_MODE      = 1'b0,   // add User privilege mode + misa[U]
-  parameter int PMP_REGIONS = 0       // number of PMP regions (0 = no PMP)
+  parameter int PMP_REGIONS = 0,      // number of PMP regions (0 = no PMP)
+  // Writable mie bits: MEIE (11), MTIE (7), MSIE (3). A core without an interrupt input
+  // must clear its bit here: the enable of an unimplemented interrupt is read-only zero.
+  parameter logic [31:0] MIE_MASK = 32'h0000_0888,
+  // mstatus.TW exists; only for a core with U_MODE that uses tw_o
+  parameter bit TW_BIT      = 1'b0
 )(
   input  logic              clk,
   input  logic              rst,
 
   // CSR instruction read/write (EX stage)
-  input  logic [11:0]       csr_addr,
+  input  logic [11:0]       csr_addr,   // read and write address
   output logic [XLEN-1:0]   csr_rdata,
   input  logic              csr_we,
   input  logic [XLEN-1:0]   csr_wdata,
@@ -39,18 +44,19 @@ module mist_es_csr
 
   // Trap interface (EX stage)
   input  logic              trap_set,
-  input  logic [3:0]        trap_cause,
+  input  logic [4:0]        trap_cause,
   input  logic              trap_interrupt,   // 1 => mcause interrupt bit set
   input  logic [XLEN-1:0]   trap_epc,
   input  logic [XLEN-1:0]   trap_tval,
   input  logic              mret,
-  input  logic              retire,     // an instruction committed this cycle
+  input  logic              retire,     // an instruction completed this cycle; a trapping one does not count
 
   // Interrupt pending lines (tie 0 if unused). Standard M-mode interrupts.
   input  logic              irq_timer,  // MTIP
   input  logic              irq_soft,   // MSIP
   input  logic              irq_ext,    // MEIP
 
+  output logic              tw_o,       // mstatus.TW: WFI below M-mode is illegal
   output logic [XLEN-1:0]   mtvec_o,
   output logic [XLEN-1:0]   mepc_o,
   output logic              irq_req,    // an enabled interrupt is pending+taken
@@ -82,6 +88,7 @@ module mist_es_csr
 
   assign mtvec_o = mtvec;
   assign mepc_o  = mepc;
+  assign tw_o    = mstatus[21];
 
   // misa advertises U when User mode is configured (letter 'U' -> bit 20)
   wire [31:0] misa_eff = MISA_VAL | (U_MODE ? (32'd1 << 20) : 32'd0);
@@ -102,6 +109,8 @@ module mist_es_csr
     any_locked = 1'b0;
     for (int k = 0; k < PMP_REGIONS; k++) any_locked |= pmpcfg_r[k*8 + 7];
   end
+  wire [7:0] cfg_above = (csr_addr[3:0] == 4'd15) ? 8'd0 : pmpcfg_r[(csr_addr[3:0] + 4'd1)*8 +: 8];
+  wire       tor_above_locked = cfg_above[7] && (cfg_above[4:3] == 2'b01);
   assign pmpcfg_o  = pmpcfg_r;
   assign pmpaddr_o = pmpaddr_r;
 
@@ -110,35 +119,21 @@ module mist_es_csr
 
   // misa is supplied by the MISA_VAL parameter (per-core true ISA advertisement).
 
-  // hoisted const part-selects (must be continuous assigns under iverilog 12)
+  // hoisted const part-selects
   wire [31:0] mcycle_lo   = mcycle[31:0];
   wire [31:0] mcycle_hi   = mcycle[63:32];
   wire [31:0] minstret_lo = minstret[31:0];
   wire [31:0] minstret_hi = minstret[63:32];
 
-  // mstatus is WARL: only MIE, MPIE, MPP (and MPRV with U-mode) exist; all
-  // other bits read 0. MPP holds only implemented modes: M alone without
-  // U-mode, M or U with it (a write of an unsupported mode keeps the old MPP).
-  function automatic logic [XLEN-1:0] mstatus_wr(input logic [XLEN-1:0] v,
-                                                 input logic [XLEN-1:0] old);
-    mstatus_wr = '0;
-    mstatus_wr[MIE_BIT]  = v[MIE_BIT];
-    mstatus_wr[MPIE_BIT] = v[MPIE_BIT];
-    if (!U_MODE) mstatus_wr[12:11] = 2'b11;
-    else begin
-      mstatus_wr[12:11] = (v[12:11] == 2'b00 || v[12:11] == 2'b11) ? v[12:11] : old[12:11];
-      mstatus_wr[17]    = v[17];
-    end
-  endfunction
-
   // ---- interrupts ----------------------------------------------------------
   // mip is read-only here, driven by the pending lines (MEIP/MTIP/MSIP).
   wire [31:0] mip = (irq_ext   << 11) | (irq_timer << 7) | (irq_soft << 3);
-  wire        glob_ie = mstatus[MIE_BIT];
-  // priority: external > timer > software
+  // Below M-mode, machine interrupts are always enabled, whatever mstatus.MIE says.
+  wire        glob_ie = mstatus[MIE_BIT] | (U_MODE && (priv != 2'b11));
+  // priority (privileged spec): external > software > timer
   assign irq_req   = glob_ie & ( (mip[11] & mie[11]) | (mip[7] & mie[7]) | (mip[3] & mie[3]) );
   assign irq_cause = (mip[11] & mie[11]) ? 4'd11 :
-                     (mip[7]  & mie[7])  ? 4'd7  : 4'd3;
+                     (mip[3]  & mie[3])  ? 4'd3  : 4'd7;
 
   // ---- read ----------------------------------------------------------------
   always_comb begin
@@ -149,7 +144,8 @@ module mist_es_csr
     else if (PMP_REGIONS > 0 && csr_addr == 12'h747)   // mseccfg
       csr_rdata = {29'b0, mseccfg};
     else unique case (csr_addr)
-      CSR_MSTATUS  : csr_rdata = mstatus;
+      // Without U-mode MPP can only hold M.
+      CSR_MSTATUS  : csr_rdata = U_MODE ? mstatus : {mstatus[31:13], 2'b11, mstatus[10:0]};
       CSR_MISA     : csr_rdata = misa_eff;
       CSR_MIE      : csr_rdata = mie;
       CSR_MTVEC    : csr_rdata = mtvec;
@@ -158,14 +154,10 @@ module mist_es_csr
       CSR_MCAUSE   : csr_rdata = mcause;
       CSR_MTVAL    : csr_rdata = mtval;
       CSR_MIP      : csr_rdata = mip;
-      CSR_MCYCLE   : csr_rdata = mcycle_lo;
-      CSR_MCYCLEH  : csr_rdata = mcycle_hi;
-      CSR_MINSTRET : csr_rdata = minstret_lo;
-      CSR_MINSTRETH: csr_rdata = minstret_hi;
-      12'hC00      : csr_rdata = mcycle_lo;    // cycle   (user-mode alias)
-      12'hC80      : csr_rdata = mcycle_hi;    // cycleh  (user-mode alias)
-      12'hC02      : csr_rdata = minstret_lo;  // instret (user-mode alias)
-      12'hC82      : csr_rdata = minstret_hi;  // instreth (user-mode alias)
+      CSR_MCYCLE,   12'hC00 : csr_rdata = mcycle_lo;     // C00..C82: read-only cycle/instret
+      CSR_MCYCLEH,  12'hC80 : csr_rdata = mcycle_hi;
+      CSR_MINSTRET, 12'hC02 : csr_rdata = minstret_lo;
+      CSR_MINSTRETH,12'hC82 : csr_rdata = minstret_hi;
       CSR_MVENDORID: csr_rdata = '0;
       CSR_MARCHID  : csr_rdata = 32'h41535452;   // "ASTR"
       CSR_MHARTID  : csr_rdata = '0;
@@ -176,7 +168,7 @@ module mist_es_csr
   // ---- write / trap / counters --------------------------------------------
   always_ff @(posedge clk) begin
     if (rst) begin
-      mstatus  <= U_MODE ? '0 : (32'b11 << 11);   // MPP reads M without U-mode
+      mstatus  <= '0;
       mtvec    <= '0;
       mepc     <= '0;
       mcause   <= '0;
@@ -191,12 +183,12 @@ module mist_es_csr
       mseccfg   <= 3'b0;
     end else begin
       mcycle <= mcycle + 1'b1;
-      if (retire) minstret <= minstret + 1'b1;
+      minstret <= minstret + 64'(retire);
 
       if (trap_set) begin
         // Enter trap: save context+priv, disable interrupts, vector to mtvec.
         mepc            <= trap_epc;
-        mcause          <= {trap_interrupt, 27'd0, trap_cause};
+        mcause          <= {trap_interrupt, 26'd0, trap_cause};
         mtval           <= trap_tval;
         mstatus[MPIE_BIT] <= mstatus[MIE_BIT];
         mstatus[MIE_BIT]  <= 1'b0;
@@ -213,14 +205,21 @@ module mist_es_csr
       end else if (csr_we) begin
         if (PMP_REGIONS > 0 && is_pmpaddr) begin
           // a locked entry is immutable unless mseccfg.RLB (ePMP)
-          if (!pmpcfg_r[csr_addr[3:0]*8 + 7] || rlb)
+          // unimplemented entries read 0 (software counts regions this way);
+          // a locked TOR entry also locks the address below it (its lower bound)
+          if ((int'(csr_addr[3:0]) < PMP_REGIONS) &&
+              ((!pmpcfg_r[csr_addr[3:0]*8 + 7] && !tor_above_locked) || rlb))
             pmpaddr_r[csr_addr[3:0]*32 +: 32] <= csr_wdata;
         end
         else if (PMP_REGIONS > 0 && is_pmpcfg) begin
           for (jb = 0; jb < 4; jb = jb + 1)
-            if ((!pmpcfg_r[(csr_addr[1:0]*4 + jb)*8 + 7] || rlb) &&   // per-entry lock
+            if ((int'(csr_addr[1:0])*4 + jb < PMP_REGIONS) &&
+                (!pmpcfg_r[(csr_addr[1:0]*4 + jb)*8 + 7] || rlb) &&   // per-entry lock
                 !(mseccfg[0] && !rlb && mml_blocked(csr_wdata[jb*8 +: 8])))
-              pmpcfg_r[(csr_addr[1:0]*4 + jb)*8 +: 8] <= csr_wdata[jb*8 +: 8];
+              // bits 6:5 are reserved; R=0,W=1 is reserved unless MML gives it a meaning
+              pmpcfg_r[(csr_addr[1:0]*4 + jb)*8 +: 8] <=
+                {csr_wdata[jb*8+7], 2'b00, csr_wdata[jb*8+2 +: 3],
+                 csr_wdata[jb*8+1] & (csr_wdata[jb*8] | mseccfg[0]), csr_wdata[jb*8]};
         end
         else if (PMP_REGIONS > 0 && csr_addr == 12'h747) begin    // mseccfg
           mseccfg[0] <= mseccfg[0] | csr_wdata[0];   // MML  sticky
@@ -229,16 +228,27 @@ module mist_es_csr
             mseccfg[2] <= csr_wdata[2];
         end
         else unique case (csr_addr)
-          CSR_MSTATUS  : mstatus  <= mstatus_wr(csr_wdata, mstatus);
-          CSR_MIE      : mie      <= csr_wdata;
-          CSR_MTVEC    : mtvec    <= csr_wdata;
+          CSR_MSTATUS  : begin
+            // Implemented fields only (no S-mode, no FP): the others read 0.
+            mstatus <= csr_wdata & (U_MODE ? (32'h0002_1888 | (32'(TW_BIT) << 21)) : 32'h0000_1888);
+            // MPP WARL: an unimplemented mode (S=01, reserved=10) keeps the old value
+            if (csr_wdata[12:11] == 2'b01 || csr_wdata[12:11] == 2'b10)
+              mstatus[12:11] <= mstatus[12:11];
+          end
+          CSR_MIE      : mie      <= csr_wdata & MIE_MASK;
+          // only direct mode is implemented: mtvec.MODE (bits 1:0) reads as 0
+          CSR_MTVEC    : mtvec    <= {csr_wdata[XLEN-1:2], 2'b00};
           CSR_MSCRATCH : mscratch <= csr_wdata;
-          CSR_MEPC     : mepc     <= csr_wdata;
+          CSR_MEPC     : mepc     <= {csr_wdata[31:1], 1'b0};   // IALIGN=16: bit 0 is always 0
           CSR_MCAUSE   : mcause   <= csr_wdata;
           CSR_MTVAL    : mtval    <= csr_wdata;
-          // minstret is writable; the write replaces this instruction's increment
-          CSR_MINSTRET : minstret <= {minstret_hi, csr_wdata};
-          CSR_MINSTRETH: minstret <= {csr_wdata, minstret_lo};
+          // machine counters are writable; a write replaces this cycle's
+          // increment (full-width assignments, so the other half does not pick
+          // up the increment either)
+          CSR_MCYCLE   : mcycle   <= {mcycle[63:32], csr_wdata};
+          CSR_MCYCLEH  : mcycle   <= {csr_wdata, mcycle[31:0]};
+          CSR_MINSTRET : minstret <= {minstret[63:32], csr_wdata};
+          CSR_MINSTRETH: minstret <= {csr_wdata, minstret[31:0]};
           default      : /* read-only or unimplemented: ignore */ ;
         endcase
       end

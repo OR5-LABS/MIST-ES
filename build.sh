@@ -2,12 +2,15 @@
 # ============================================================================
 # build.sh — build & run MIST-ES under Icarus Verilog.
 #
-#   ./build.sh [sim|cosim|rvfi|debug|pmp|epmp|upriv|mml|ecc|axil|fpga|clean]
+#   ./build.sh [sim|cosim|rvfi|debug|debugs|arch|archs|pmp|epmp|upriv|mml|ecc|axil|fpga|clean]
 #
 #   sim    (default) compile the core + SoC and run the self-checking smoke test
 #   cosim  run smoke, then co-simulate against the golden RV32IM ISA model
 #   rvfi   build the RVFI (riscv-formal interface) self-check
 #   debug  build the JTAG / Debug-Module self-check
+#   debugs the same with the SECURE config
+#   arch   trap, interrupt and CSR rules, default config (sw/arch_test.S)
+#   archs  the same plus PMP and U-mode rules, SECURE config
 #   pmp    build the SECURE config (U-mode + PMP) and run the PMP test program
 #   epmp   as pmp, exercising the ePMP (mseccfg) rules
 #   upriv  SECURE: U-mode access to M-level CSRs and MRET must trap
@@ -63,8 +66,8 @@ if [[ "$ACTION" == "ecc" ]]; then
   exit 0
 fi
 
-# ---- SECURE config: U-mode + PMP / ePMP -----------------------------------
-if [[ "$ACTION" == "pmp" || "$ACTION" == "epmp" || "$ACTION" == "upriv" || "$ACTION" == "mml" ]]; then
+# ---- directed assembly programs: arch (default config), others SECURE -----
+if [[ "$ACTION" == "arch" || "$ACTION" == "archs" || "$ACTION" == "pmp" || "$ACTION" == "epmp" || "$ACTION" == "upriv" || "$ACTION" == "mml" ]]; then
   TC="${RISCV_TC:-}"
   GCC=""
   OBJCOPY=""
@@ -89,6 +92,9 @@ if [[ "$ACTION" == "pmp" || "$ACTION" == "epmp" || "$ACTION" == "upriv" || "$ACT
   fi
 
   SRCASM=sw/pmp_test.S; HEXNAME=pmp
+  DEF="-DSECURE"; VDEF="-DMIST_ES_SECURE"
+  if [[ "$ACTION" == arch* ]]; then SRCASM=sw/arch_test.S; HEXNAME=$ACTION; fi
+  if [[ "$ACTION" == "arch" ]]; then DEF=""; VDEF=""; fi
   if [[ "$ACTION" == "epmp" ]]; then
     SRCASM=sw/epmp_test.S; HEXNAME=epmp
   elif [[ "$ACTION" == "upriv" ]]; then
@@ -99,10 +105,10 @@ if [[ "$ACTION" == "pmp" || "$ACTION" == "epmp" || "$ACTION" == "upriv" || "$ACT
 
   if [[ -n "$GCC" && -x "$GCC" ]]; then
     echo "Assembling $SRCASM using $GCC ..."
-    if ! "$GCC" -march=rv32imc_zicsr -mabi=ilp32 -nostdlib -nostartfiles -ffreestanding \
+    if ! "$GCC" $DEF -march=rv32imc_zicsr -mabi=ilp32 -nostdlib -nostartfiles -ffreestanding \
            -Wl,-Ttext=0 "$SRCASM" -o "programs/build/${HEXNAME}.elf" 2>/dev/null; then
       echo "rv32imc_zicsr failed; retrying assembly with -march=rv32imc ..."
-      "$GCC" -march=rv32imc -mabi=ilp32 -nostdlib -nostartfiles -ffreestanding \
+      "$GCC" $DEF -march=rv32imc -mabi=ilp32 -nostdlib -nostartfiles -ffreestanding \
              -Wl,-Ttext=0 "$SRCASM" -o "programs/build/${HEXNAME}.elf"
     fi
     "$OBJCOPY" -O binary -j .text "programs/build/${HEXNAME}.elf" "programs/build/${HEXNAME}.bin"
@@ -113,8 +119,8 @@ if [[ "$ACTION" == "pmp" || "$ACTION" == "epmp" || "$ACTION" == "upriv" || "$ACT
     echo "ERROR: No RISC-V toolchain found (set RISCV_TC) and prebuilt programs/build/${HEXNAME}.hex is missing." >&2
     exit 1
   fi
-  echo "Building MIST-ES SECURE sim (U-mode + PMP + ePMP + regfile ECC)..."
-  "$IVL" -g2012 -DMIST_ES_SECURE -I "$C" -I "$R" -o sim/tb_mist_es \
+  echo "Building MIST-ES sim ${VDEF:-(default config)}..."
+  "$IVL" -g2012 $VDEF -I "$C" -I "$R" -o sim/tb_mist_es \
     $CELLS "$C/mist_es_regfile_ecc.sv" $CORE tb/tb_mist_es.sv
   echo "Running $ACTION test on MIST-ES..."
   "$VVP" sim/tb_mist_es +IMEM="programs/build/${HEXNAME}.hex" | tee "sim/${HEXNAME}.log"
@@ -148,10 +154,11 @@ if [[ "$ACTION" == "rvfi" ]]; then
 fi
 
 # ---- JTAG / Debug-Module self-check ---------------------------------------
-if [[ "$ACTION" == "debug" ]]; then
+if [[ "$ACTION" == debug* ]]; then
+  VDEF=""; if [[ "$ACTION" == "debugs" ]]; then VDEF="-DMIST_ES_SECURE"; fi
   echo "Building JTAG / Debug-Module self-check..."
-  "$IVL" -g2012 -I "$C" -I "$R" -o sim/tb_mist_es_debug \
-    $CELLS $CORE tb/tb_mist_es_debug.sv
+  "$IVL" -g2012 $VDEF -I "$C" -I "$R" -o sim/tb_mist_es_debug \
+    $CELLS "$C/mist_es_regfile_ecc.sv" $CORE tb/tb_mist_es_debug.sv
   "$VVP" sim/tb_mist_es_debug +IMEM=programs/build/smoke.hex | tee sim/debug.log
   check_verdict debug sim/debug.log '^DEBUG: PASS'
 fi

@@ -44,6 +44,23 @@ module tb_regfile_ecc;
     chk("post clean read", rd1===32'hDEAD_BEEF, 1'b1);
     chk("post clean uerr", uerr, 1'b0);
 
+    // every single-bit and every double-bit error of a stored word, for several data values
+    for (int w = 0; w < 8; w++) begin
+      logic [31:0] v; logic [38:0] good; int bad;
+      v = (w == 0) ? 32'h0 : (w == 1) ? 32'hFFFF_FFFF : $urandom; bad = 0;
+      wd = v; we = 1; @(posedge clk); #1; we = 0; good = dut.regs[5];
+      for (int i = 0; i < 39; i++) begin
+        dut.regs[5] = good ^ (39'd1 << i); #1;
+        if (rd1 !== v || !cerr || uerr) bad++;
+        for (int j = i + 1; j < 39; j++) begin
+          dut.regs[5] = good ^ (39'd1 << i) ^ (39'd1 << j); #1;
+          if (!uerr || cerr) bad++;
+        end
+      end
+      dut.regs[5] = good; #1;
+      chk("all 39 single and 741 double errors", bad == 0, 1'b1);
+    end
+
     if (errors==0) $display("ECC: PASS"); else $display("ECC: FAIL (%0d)", errors);
     $finish;
   end

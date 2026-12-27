@@ -15,7 +15,8 @@ cd "$(dirname "$0")/.."
 mkdir -p build/test-logs
 mode="${1:-check}"
 
-TARGETS="build.sh:sim build.sh:cosim build.sh:rvfi build.sh:debug
+TARGETS="build.sh:sim build.sh:cosim build.sh:rvfi build.sh:debug build.sh:debugs
+         build.sh:arch build.sh:archs
          build.sh:pmp build.sh:epmp build.sh:upriv build.sh:mml
          build.sh:ecc build.sh:axil build.sh:fpga"
 

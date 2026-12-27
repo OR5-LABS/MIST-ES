@@ -101,7 +101,8 @@ module mist_es_core
   logic            dbg_mode;        // 1 = halted in debug mode
   logic [XLEN-1:0] dpc;             // debug PC (0x7b1)
   logic [XLEN-1:0] dscratch0;       // 0x7b2
-  logic            dcsr_ebreakm;    // dcsr.ebreakm (0x7b0[15])
+  logic            dcsr_ebreakm;    // dcsr.ebreakm (0x7b0[15]): EBREAK in M-mode halts
+  logic            dcsr_ebreaku;    // dcsr.ebreaku (0x7b0[12]): EBREAK in U-mode halts
   logic            dcsr_step;       // dcsr.step    (0x7b0[2])
   logic [2:0]      dcsr_cause;      // dcsr.cause   (0x7b0[8:6]): 1=ebreak,3=haltreq,4=step
   logic            dbg_ar_busy;     // an Access-Register op is being serviced
@@ -170,7 +171,7 @@ module mist_es_core
   logic d_use_pc, d_use_imm, d_reg_we, d_mem_re, d_mem_we, d_mem_unsigned;
   logic [1:0] d_mem_width;
   logic d_is_branch, d_is_jal, d_is_jalr, d_is_md, d_is_csr;
-  logic d_is_ecall, d_is_ebreak, d_is_mret, d_illegal, d_uses_rs2;
+  logic d_is_ecall, d_is_ebreak, d_is_mret, d_is_wfi, d_illegal, d_uses_rs2;
 
   mist_es_decode u_dec (
     .instr(instr), .imm_i(imm_i), .imm_s(imm_s), .imm_b(imm_b),
@@ -180,7 +181,7 @@ module mist_es_core
     .mem_re(d_mem_re), .mem_we(d_mem_we), .mem_unsigned(d_mem_unsigned),
     .mem_width(d_mem_width), .is_branch(d_is_branch), .is_jal(d_is_jal),
     .is_jalr(d_is_jalr), .is_md(d_is_md), .is_csr(d_is_csr),
-    .is_ecall(d_is_ecall), .is_ebreak(d_is_ebreak), .is_mret(d_is_mret),
+    .is_ecall(d_is_ecall), .is_ebreak(d_is_ebreak), .is_mret(d_is_mret), .is_wfi(d_is_wfi),
     .illegal(d_illegal), .uses_rs2(d_uses_rs2), .id_imm(id_imm)
   );
 
@@ -193,10 +194,11 @@ module mist_es_core
   logic br_taken;
   mist_es_branch u_br (.br_op(d_br_op), .a(rdata1), .b(rdata2), .taken(br_taken));
 
-  // multiply/divide
+  // multiply/divide; an instruction that traps does not start it
+  wire ex_trap;
   logic md_busy, md_done; logic [XLEN-1:0] md_result;
   mist_es_muldiv u_md (
-    .clk(clk), .rst(rst), .start(state==S_EXEC && d_is_md),
+    .clk(clk), .rst(rst), .start(state==S_EXEC && d_is_md && !ex_trap),
     .op(d_md_op), .a(rdata1), .b(rdata2),
     .busy(md_busy), .done(md_done), .result(md_result)
   );
@@ -215,82 +217,111 @@ module mist_es_core
   wire csr_do_write = d_is_csr &&
        !((csr_fn != 2'b01) && (csr_imm_mode ? (rs1==5'd0) : (rs1==5'd0)));
 
-  // EBREAK enters debug mode instead of trapping when dcsr.ebreakm is set.
-  wire ebreak_to_debug = (state==S_EXEC) && d_is_ebreak && dcsr_ebreakm && !dbg_mode;
-
   // ---- privilege + PMP (security: M/U memory isolation) --------------------
   // Only elaborated when SECURE=1 (else zero-cost: priv stays M, no PMP logic).
   localparam int NPMP = 8;
   wire [1:0]   cur_priv;
-  wire         fetch_m, data_m, mmwp_w, mml_w;
+  wire         fetch_m, data_m, mmwp_w, mml_w, tw_w;
   wire [127:0] pmpcfg_w;
   wire [511:0] pmpaddr_w;
-  wire acc_fetch_fault, acc_load_fault, acc_store_fault;
-  generate if (SECURE) begin : g_pmp
-    wire pmp_fetch_fault, pmp_data_fault;
-    mist_es_pmp #(.NPMP(NPMP)) u_pmp_if (    // instruction-fetch check
-      .cfg(pmpcfg_w[8*NPMP-1:0]), .addrreg(pmpaddr_w[32*NPMP-1:0]),
-      .addr(pc), .priv_m(fetch_m), .mmwp(mmwp_w), .mml(mml_w), .do_r(1'b0), .do_w(1'b0), .do_x(1'b1),
-      .fault(pmp_fetch_fault)
-    );
-    mist_es_pmp #(.NPMP(NPMP)) u_pmp_ls (    // load/store check
-      .cfg(pmpcfg_w[8*NPMP-1:0]), .addrreg(pmpaddr_w[32*NPMP-1:0]),
-      .addr(alu_y), .priv_m(data_m), .mmwp(mmwp_w), .mml(mml_w), .do_r(d_mem_re), .do_w(d_mem_we), .do_x(1'b0),
-      .fault(pmp_data_fault)
-    );
-    assign acc_fetch_fault = (state==S_EXEC) && pmp_fetch_fault;
-    assign acc_load_fault  = (state==S_EXEC) && d_mem_re && pmp_data_fault;
-    assign acc_store_fault = (state==S_EXEC) && d_mem_we && pmp_data_fault;
-  end else begin : g_nopmp
-    assign acc_fetch_fault = 1'b0;
-    assign acc_load_fault  = 1'b0;
-    assign acc_store_fault = 1'b0;
-  end endgenerate
-  wire acc_fault = acc_fetch_fault | acc_load_fault | acc_store_fault;
-
-  // SECURE: in U-mode, a CSR whose privilege field (addr[9:8]) is not User, and
-  // MRET, are illegal instructions. Debug-mode CSR access is unaffected.
-  wire priv_u      = SECURE && (cur_priv == 2'b00);
-  wire priv_fault  = priv_u && ((d_is_csr && (sys_imm12[9:8] != 2'b00)) || d_is_mret);
-  // Writing a read-only CSR (addr[11:10] == 11) is an illegal instruction.
-  wire csr_ro_fault = d_is_csr && csr_do_write && (sys_imm12[11:10] == 2'b11);
-  wire illegal_any = d_illegal | priv_fault | csr_ro_fault;
-
-  // trap (priv-aware ecall cause; PMP access faults 1/5/7)
-  wire ex_trap = (state==S_EXEC) &&
-                 (illegal_any | d_is_ecall | (d_is_ebreak & ~dcsr_ebreakm) | acc_fault);
-  wire [3:0] ex_cause = acc_fetch_fault ? 4'd1 :                         // instr access
-                        illegal_any      ? CAUSE_ILLEGAL :
-                        d_is_ecall       ? (cur_priv==2'b00 ? 4'd8 : CAUSE_ECALL_M) :
-                        d_is_ebreak      ? CAUSE_BREAKPOINT :
-                        acc_load_fault   ? 4'd5 :                         // load access
-                        acc_store_fault  ? 4'd7 : CAUSE_ILLEGAL;          // store access
-  wire [XLEN-1:0] ex_tval = acc_fetch_fault               ? pc :
-                            (acc_load_fault|acc_store_fault) ? alu_y :
-                            illegal_any                     ? instr :
-                            (d_is_ebreak & ~d_is_ecall)     ? pc : 32'b0;  // breakpoint: mtval = EBREAK address
-  logic [XLEN-1:0] mtvec_w, mepc_w;
-  logic [XLEN-1:0] seq_next;          // next PC ignoring interrupts (set below)
-  wire             irq_req;
-  wire [3:0]       irq_cause;
 
   wire [1:0] aoff = alu_y[1:0];
   // a misaligned access crosses a word boundary: word at off!=0, or half at off=3
   wire mis = (d_mem_width==2'd2 && aoff!=2'b00) || (d_mem_width==2'd1 && aoff==2'b11);
+  wire [XLEN-1:0] data_word2 = {alu_y[XLEN-1:2], 2'b00} + 32'd4;   // its second word
 
-  // commit = the cycle an instruction finishes (misaligned mem takes a 2nd beat).
-  // Memory commits are gated on !mem_stall so a not-ready bus never double-commits.
-  wire commit = (state==S_EXEC && !d_mem_re && !d_is_md && !(d_mem_we && mis)
-                                && !(d_mem_we && mem_stall) && !ebreak_to_debug) ||
+  // The PMP judges every word that is accessed. Checker A sees the fetch address in
+  // S_FETCH / S_FETCH2 and the second word of a misaligned load or store in S_EXEC;
+  // checker B sees the load/store address. A fetch fault is kept until S_EXEC.
+  wire             if_fault_now;             // the word being fetched is denied
+  logic            if_fault;                 // the instruction in S_EXEC could not be fetched
+  logic [XLEN-1:0] if_tval;                  // address of the denied part
+  wire             data_fault1, data_fault2;
+  generate if (SECURE) begin : g_pmp
+    wire fa;
+    wire in_exec = (state==S_EXEC);
+    mist_es_pmp #(.NPMP(NPMP)) u_pmp_a (
+      .cfg(pmpcfg_w[8*NPMP-1:0]), .addrreg(pmpaddr_w[32*NPMP-1:0]),
+      .addr(in_exec ? data_word2 : imem_addr), .priv_m(in_exec ? data_m : fetch_m),
+      .mmwp(mmwp_w), .mml(mml_w), .do_r(in_exec && d_mem_re), .do_w(in_exec && d_mem_we), .do_x(!in_exec),
+      .fault(fa)
+    );
+    mist_es_pmp #(.NPMP(NPMP)) u_pmp_b (
+      .cfg(pmpcfg_w[8*NPMP-1:0]), .addrreg(pmpaddr_w[32*NPMP-1:0]),
+      .addr(alu_y), .priv_m(data_m), .mmwp(mmwp_w), .mml(mml_w), .do_r(d_mem_re), .do_w(d_mem_we), .do_x(1'b0),
+      .fault(data_fault1)
+    );
+    assign if_fault_now = !in_exec && fa;
+    assign data_fault2  = in_exec && mis && fa;
+  end else begin : g_nopmp
+    assign if_fault_now = 1'b0;
+    assign data_fault1  = 1'b0;
+    assign data_fault2  = 1'b0;
+  end endgenerate
+  wire data_fault = (d_mem_re | d_mem_we) && (data_fault1 | data_fault2);
+
+  // EBREAK enters debug mode instead of trapping when dcsr.ebreakm (ebreaku) is set.
+  wire ebreak_halts    = (cur_priv == 2'b11) ? dcsr_ebreakm : dcsr_ebreaku;
+  wire ebreak_to_debug = (state==S_EXEC) && d_is_ebreak && !if_fault && ebreak_halts && !dbg_mode;
+
+  // SECURE: in U-mode, a CSR whose privilege field (addr[9:8]) is not User, the
+  // counters (mcounteren is zero), MRET, and WFI with mstatus.TW=1 are illegal.
+  // Debug-mode CSR access is unaffected.
+  wire priv_u      = SECURE && (cur_priv == 2'b00);
+  wire priv_fault  = priv_u && ((d_is_csr && (sys_imm12[9:8] != 2'b00 || sys_imm12[11:10] == 2'b11)) ||
+                                d_is_mret || (d_is_wfi && tw_w));
+  // CSRs that exist; access to any other one is an illegal instruction
+  function automatic logic csr_exists(input logic [11:0] a);
+    casez (a)      // first match wins
+      12'h300, 12'h301, 12'h304, 12'h305, 12'h310, 12'h320,        // mstatus misa mie mtvec mstatush mcountinhibit
+      12'h340, 12'h341, 12'h342, 12'h343, 12'h344,                 // mscratch mepc mcause mtval mip
+      12'hB00, 12'hB02, 12'hB80, 12'hB82,                          // mcycle(h) minstret(h)
+      12'hC00, 12'hC02, 12'hC80, 12'hC82,                          // cycle(h) instret(h)
+      12'hF11, 12'hF12, 12'hF13, 12'hF14, 12'hF15: csr_exists = 1'b1;   // identification
+      12'b1011_?00?_????, 12'b0011_001?_????: csr_exists = (a[4:0] >= 5'd3);   // mhpmcounter(h), mhpmevent 3..31: zero
+      12'h306, 12'h30A, 12'h31A, 12'h747, 12'h757,                 // mcounteren menvcfg(h) mseccfg(h)
+      12'h3A0, 12'h3A1, 12'h3A2, 12'h3A3, 12'h3B?: csr_exists = SECURE;   // pmpcfg0..3 pmpaddr0..15
+      default: csr_exists = 1'b0;
+    endcase
+  endfunction
+  // Writing a read-only CSR (addr[11:10] == 11) is an illegal instruction.
+  wire csr_fault   = d_is_csr && (!csr_exists(sys_imm12) || (csr_do_write && (sys_imm12[11:10] == 2'b11)));
+  wire illegal_any = d_illegal | priv_fault | csr_fault;
+
+  // Synchronous trap, taken in S_EXEC before any memory access. Priority: fetch
+  // access fault, illegal instruction / ECALL / EBREAK, load or store access fault.
+  assign ex_trap = (state==S_EXEC) &&
+                 (if_fault | illegal_any | d_is_ecall | (d_is_ebreak & ~ebreak_halts) | data_fault);
+  wire [3:0] ex_cause = if_fault         ? 4'd1 :                         // instr access
+                        illegal_any      ? CAUSE_ILLEGAL :
+                        d_is_ecall       ? (cur_priv==2'b00 ? 4'd8 : CAUSE_ECALL_M) :
+                        d_is_ebreak      ? CAUSE_BREAKPOINT :
+                        d_mem_re         ? 4'd5 : 4'd7;                   // load, store access
+  wire [XLEN-1:0] ex_tval = if_fault     ? if_tval :
+                            illegal_any  ? instr :
+                            d_is_ecall   ? 32'b0 :
+                            d_is_ebreak  ? pc :                           // breakpoint: address of the EBREAK
+                            data_fault1  ? alu_y : data_word2;            // the denied part of the access
+  logic [XLEN-1:0] mtvec_w, mepc_w;
+  logic [XLEN-1:0] next_pc;           // PC after the instruction (set below)
+  wire             irq_req;
+  wire [3:0]       irq_cause;
+
+  // commit = the cycle an instruction finishes, also when it traps (misaligned
+  // memory accesses take a 2nd beat). Memory commits are gated on !mem_stall so a
+  // not-ready bus never double-commits.
+  wire commit = (state==S_EXEC && (ex_trap || (!d_mem_re && !d_is_md && !(d_mem_we && mis)
+                                && !(d_mem_we && mem_stall) && !ebreak_to_debug))) ||
                 (state==S_LOAD && !mis && !mem_stall) ||
                 (state==S_LOAD2 && !mem_stall) ||
                 (state==S_STORE2 && !mem_stall) ||
                 (state==S_MD && md_done);
 
-  // Take an interrupt at an instruction boundary: only when this instruction
-  // commits with no synchronous trap, and isn't an MRET/CSR op (so we never
-  // collide with the CSR file's mret/csr-write paths). mepc = where we'd resume.
-  wire take_irq = commit && irq_req && !ex_trap && !d_is_mret && !d_is_csr;
+  // An interrupt is taken in S_FETCH, instead of the instruction at PC. All effects
+  // of the previous instruction, a CSR write or MRET included, are visible there, so
+  // an interrupt that it enables is taken at once. None is taken during a single step.
+  wire step_done = step_pending && step_seen;
+  wire take_irq  = (state==S_FETCH) && !mem_stall && irq_req && !step_pending && !dbg_haltreq;
 
   // debug CSR access (Access Register, abstract): dpc/dcsr/dscratch0 are local;
   // every other CSR is serviced by the shared CSR file with csr_addr stolen.
@@ -301,30 +332,27 @@ module mist_es_core
   wire [XLEN-1:0] csr_wdata_eff = dbg_mode ? dbg_ar_wdata : csr_wval;
 
   mist_es_csr #(.MISA_VAL((32'b01<<30)|(1<<8)|(1<<12)|(1<<2)),  // RV32IMC
-                .U_MODE(SECURE), .PMP_REGIONS(SECURE ? NPMP : 0)) u_csr (  // secure opt
+                .U_MODE(SECURE), .TW_BIT(SECURE), .PMP_REGIONS(SECURE ? NPMP : 0)) u_csr (
     .clk(clk), .rst(rst),
     .csr_addr(csr_addr_eff), .csr_rdata(csr_rdata),
     .csr_we(csr_we_eff), .csr_wdata(csr_wdata_eff),
-    .priv_o(cur_priv), .fetch_m_o(fetch_m), .data_m_o(data_m), .mmwp_o(mmwp_w), .mml_o(mml_w),
+    .priv_o(cur_priv), .fetch_m_o(fetch_m), .data_m_o(data_m), .mmwp_o(mmwp_w), .mml_o(mml_w), .tw_o(tw_w),
     .pmpcfg_o(pmpcfg_w), .pmpaddr_o(pmpaddr_w),
-    // A synchronous trap is taken in EXEC and needs no memory access, so record
-    // it there. (Gating on `commit` missed faulting loads: a load never commits
-    // in EXEC, so mcause/mepc/mtval were not written for load access faults.)
-    .trap_set(((state==S_EXEC) && ex_trap) || take_irq),
-    .trap_cause(ex_trap ? ex_cause : irq_cause),
+    .trap_set(ex_trap || take_irq),           // S_EXEC, S_FETCH: never together
+    .trap_cause({1'b0, take_irq ? irq_cause : ex_cause}),
     .trap_interrupt(take_irq),
-    .trap_epc(ex_trap ? pc : seq_next),
-    .trap_tval(ex_tval),                      // mtval = faulting instr / address
+    .trap_epc(pc),
+    .trap_tval(take_irq ? 32'b0 : ex_tval),
     .irq_timer(irq_timer), .irq_soft(irq_soft), .irq_ext(irq_ext),
-    .mret(commit && d_is_mret && !ex_trap), .retire(commit),
+    .mret(commit && d_is_mret && !ex_trap), .retire(commit && !ex_trap),
     .mtvec_o(mtvec_w), .mepc_o(mepc_w),
     .irq_req(irq_req), .irq_cause(irq_cause)
   );
 
   // ---- debug Access-Register read data + dcsr ------------------------------
-  // dcsr: xdebugver=4, ebreakm, cause[8:6], step, prv=M(3)
-  wire [XLEN-1:0] dcsr_val = {4'd4, 12'd0, dcsr_ebreakm, 6'd0,
-                              dcsr_cause, 3'd0, dcsr_step, 2'b11};
+  // dcsr: xdebugver=4, ebreakm, ebreaku, cause[8:6], step, prv (read-only)
+  wire [XLEN-1:0] dcsr_val = {4'd4, 12'd0, dcsr_ebreakm, 2'd0, dcsr_ebreaku, 3'd0,
+                              dcsr_cause, 3'd0, dcsr_step, cur_priv};
   assign dbg_ar_rdata = !dbg_ar_csr              ? rdata1     :  // GPR (ra1 = regno)
                         (dbg_ar_regno==12'h7b0)  ? dcsr_val   :
                         (dbg_ar_regno==12'h7b1)  ? dpc        :
@@ -337,7 +365,7 @@ module mist_es_core
   logic [31:0] ld_w0;                       // first word captured for a misaligned load
 
   assign dmem_addr = (state==S_LOAD2 || state==S_STORE2)
-                       ? ({alu_y[XLEN-1:2],2'b00} + 32'd4) : {alu_y[XLEN-1:2],2'b00};
+                       ? data_word2 : {alu_y[XLEN-1:2],2'b00};
   assign dmem_re   = (state==S_LOAD) || (state==S_LOAD2);
   assign dmem_we   = is_store_ex || (state==S_STORE2);
   // a memory transaction is in progress (for an external bus to act on)
@@ -378,19 +406,13 @@ module mist_es_core
   // ---- next PC -------------------------------------------------------------
   wire [XLEN-1:0] jalr_t = (rdata1 + id_imm) & ~32'd1;
   always_comb begin
-    seq_next = pc + {29'd0, instr_len};
-    // A trap is taken in EXEC even for loads, which otherwise commit later in
-    // S_LOAD; without this a faulting load was skipped instead of trapping.
-    if (commit || ((state==S_EXEC) && ex_trap)) begin
-      if      (ex_trap)                       seq_next = mtvec_w;
-      else if (d_is_mret)                     seq_next = mepc_w;
-      else if (d_is_jal)                      seq_next = pc + id_imm;
-      else if (d_is_jalr)                     seq_next = jalr_t;
-      else if (d_is_branch && br_taken)       seq_next = pc + id_imm;
-    end
+    if      (ex_trap)                 next_pc = mtvec_w;
+    else if (d_is_mret)               next_pc = mepc_w;
+    else if (d_is_jal)                next_pc = pc + id_imm;
+    else if (d_is_jalr)               next_pc = jalr_t;
+    else if (d_is_branch && br_taken) next_pc = pc + id_imm;
+    else                              next_pc = pc + {29'd0, instr_len};
   end
-  // an accepted interrupt diverts to the trap vector; mepc was saved as seq_next
-  wire [XLEN-1:0] next_pc = take_irq ? mtvec_w : seq_next;
 
   // ---- FSM -----------------------------------------------------------------
   always_ff @(posedge clk) begin
@@ -400,8 +422,9 @@ module mist_es_core
       instr <= 32'h0000_0013;
       instr_len <= 3'd4;
       lo16  <= 16'h0;
+      if_fault <= 1'b0; if_tval <= '0;
       dbg_mode <= 1'b0; dpc <= '0; dscratch0 <= '0;
-      dcsr_ebreakm <= 1'b0; dcsr_step <= 1'b0; dcsr_cause <= 3'd0;
+      dcsr_ebreakm <= 1'b0; dcsr_ebreaku <= 1'b0; dcsr_step <= 1'b0; dcsr_cause <= 3'd0;
       dbg_ar_busy <= 1'b0; dbg_ar_done <= 1'b0;
       step_pending <= 1'b0; step_seen <= 1'b0;
     end else begin
@@ -411,23 +434,31 @@ module mist_es_core
         dbg_ar_busy <= 1'b1;
         dbg_ar_done <= 1'b1;
         if (dbg_ar_write && dbg_ar_csr) unique case (dbg_ar_regno)
-          12'h7b0: begin dcsr_ebreakm <= dbg_ar_wdata[15]; dcsr_step <= dbg_ar_wdata[2]; end
-          12'h7b1: dpc       <= dbg_ar_wdata;
+          12'h7b0: begin dcsr_ebreakm <= dbg_ar_wdata[15]; dcsr_ebreaku <= SECURE && dbg_ar_wdata[12]; dcsr_step <= dbg_ar_wdata[2]; end
+          12'h7b1: dpc       <= {dbg_ar_wdata[XLEN-1:1], 1'b0};
           12'h7b2: dscratch0 <= dbg_ar_wdata;
           default: ;
         endcase
       end
       if (!dbg_ar_valid) dbg_ar_busy <= 1'b0;
-      // record that the single stepped instruction has retired
+      // record that the single stepped instruction has finished or trapped
       if (commit && !dbg_mode && step_pending) step_seen <= 1'b1;
+      if (commit) if_fault <= 1'b0;
 
       unique case (state)
         S_FETCH: if (!mem_stall) begin       // wait for the fetch to be ready
           if (dbg_haltreq && !dbg_mode) begin           // external halt request
             dpc <= pc; dcsr_cause <= 3'd3; dbg_mode <= 1'b1; state <= S_HALTED;
-          end else if (step_pending && step_seen) begin // single-step complete
+          end else if (step_done) begin                 // single-step complete
             dpc <= pc; dcsr_cause <= 3'd4; dbg_mode <= 1'b1; state <= S_HALTED;
             step_pending <= 1'b0; step_seen <= 1'b0;
+          end else if (take_irq) begin                  // fetch the handler next
+            pc <= mtvec_w;
+          end else if (if_fault_now) begin              // the fetched word is not used
+            if_fault  <= 1'b1; if_tval <= pc;
+            instr     <= 32'h0000_0013;
+            instr_len <= 3'd4;
+            state     <= S_EXEC;
           end else if (c_is_comp) begin
             instr     <= c_illegal ? 32'h0000_0000 : c_instr32;  // 0 => illegal
             instr_len <= 3'd2;
@@ -442,7 +473,8 @@ module mist_es_core
           end
         end
         S_FETCH2: if (!mem_stall) begin
-          instr     <= {imem_rdata[15:0], lo16};
+          instr     <= if_fault_now ? 32'h0000_0013 : {imem_rdata[15:0], lo16};
+          if_fault  <= if_fault_now; if_tval <= imem_addr;
           instr_len <= 3'd4;
           state     <= S_EXEC;
         end
@@ -494,8 +526,8 @@ module mist_es_core
       rvfi_intr_r  <= 1'b0;
     end else if (commit) begin
       rvfi_order_r <= rvfi_order_r + 64'd1;
-      rvfi_intr_r  <= ex_trap | take_irq;   // we just vectored to mtvec
-    end
+      rvfi_intr_r  <= ex_trap;            // we just vectored to mtvec
+    end else if (take_irq) rvfi_intr_r <= 1'b1;
   end
 
   assign rvfi_valid     = commit;
@@ -504,7 +536,7 @@ module mist_es_core
   assign rvfi_trap      = ex_trap;
   assign rvfi_halt      = 1'b0;
   assign rvfi_intr      = rvfi_intr_r;
-  assign rvfi_mode      = 2'b11;            // M-mode only
+  assign rvfi_mode      = cur_priv;
   assign rvfi_ixl       = 2'b01;            // XLEN = 32
   assign rvfi_rs1_addr  = rs1;
   assign rvfi_rs2_addr  = d_uses_rs2 ? rs2 : 5'd0;
@@ -516,8 +548,8 @@ module mist_es_core
   assign rvfi_pc_wdata  = next_pc;
   // memory channel (effective word-aligned access; byte masks from width/offset)
   assign rvfi_mem_addr  = {alu_y[XLEN-1:2], 2'b00};
-  assign rvfi_mem_rmask = d_mem_re ? be8[3:0] : 4'd0;
-  assign rvfi_mem_wmask = d_mem_we ? dmem_be  : 4'd0;
+  assign rvfi_mem_rmask = (d_mem_re && !ex_trap) ? be8[3:0] : 4'd0;
+  assign rvfi_mem_wmask = (d_mem_we && !ex_trap) ? dmem_be  : 4'd0;
   assign rvfi_mem_rdata = dmem_rdata;
   assign rvfi_mem_wdata = dmem_wdata;
 `endif
