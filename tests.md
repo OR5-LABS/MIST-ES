@@ -282,25 +282,7 @@ AMD Vivado 2023.2, `xc7a100tcsg324-1`, benchmark SoC after place and route with 
 The 15 targets pass from a fresh clone with Icarus Verilog 12.0 and GCC 13.2.0, the versions of the GitHub test (Ubuntu 24.04). Architecture
 tests, Spike comparison and `riscv-tests` run with Verilator 5.036.
 
-## 14. Errors found and fixed
-
-The architecture tests on the version before `98509d5` gave 111 / 132 in the default configuration. Commit `98509d5` corrects:
-
-| Error | Test that covers it |
-| :--- | :--- |
-| `SECURE`: the second word of a misaligned load, store or fetch was not checked by the PMP | `arch_test` 10, 11, 13 |
-| `SECURE`: the lower address of a locked TOR rule could be changed; regions 8 to 15 could be written although they have no effect; `pmpcfg` kept reserved values | `arch_test` 15, 16, 17 |
-| An interrupt enabled by a CSR write or `MRET` was taken late | `arch_test` 5, 6 |
-| Order of software and timer interrupt | `arch_test` 7 |
-| Unknown CSRs and reserved encodings did not trap | `arch_test` 0, 9 |
-| `mie`, `mepc`, `mtvec` kept bits that do not exist; `mcycle` could not be written | `arch_test` 1, 2, 3 |
-| `minstret` counted instructions that trap | `arch_test` 4 |
-| `WFI` and compressed HINT encodings trapped | `arch_test` 8 |
-| A divide that traps started the divider | `arch_test` 14 |
-| User mode: interrupts depended on `mstatus.MIE`; `mstatus.TW` was missing; the counters were readable | `arch_test` 18, 19, 20 |
-| A single step took interrupts; `dcsr.prv` and `dcsr.ebreaku` were missing | `debug`, `debugs` |
-
-## 15. Reproducing the results
+## 14. Reproducing the results
 
 ```bash
 ./tests/run_tests.sh                            # section 2, needs Icarus Verilog and a RISC-V GCC

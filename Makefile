@@ -1,6 +1,6 @@
 # Makefile -- top-level entry point for MIST-ES workflows
 
-.PHONY: formal all sim cosim rvfi debug pmp epmp upriv mml ecc axil fpga test clean help
+.PHONY: all sim cosim rvfi debug pmp epmp upriv mml ecc axil fpga test clean help
 
 all: sim
 
@@ -39,9 +39,6 @@ fpga:
 
 test:
 	./tests/run_tests.sh
-
-formal:
-	./formal/run_formal.sh
 
 clean:
 	./build.sh clean
