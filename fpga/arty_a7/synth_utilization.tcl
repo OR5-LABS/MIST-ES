@@ -1,5 +1,5 @@
 # =============================================================================
-# synth_utilization.tcl — Comprehensive Vivado batch synthesis script for MIST-ES.
+# synth_utilization.tcl — Vivado batch script for resource reports of MIST-ES.
 #
 # Usage:
 #   vivado -mode batch -source synth_utilization.tcl -tclargs <TARGET> <SECURE_VAL> <OUT_DIR>

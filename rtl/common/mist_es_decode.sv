@@ -2,8 +2,8 @@
 // mist_es_decode.sv — base RV32IM(C) instruction decoder (shared leaf cell).
 //
 // One combinational decode of the (already RVC-expanded) 32-bit instruction
-// into the control bundle + the selected immediate. This is the single source
-// of truth for instruction decoding, shared by the core and its leaf cells.
+// into the control bundle + the selected immediate. System and CSR
+// instructions are checked further in mist_es_core.
 // ============================================================================
 `include "mist_es_pkg.sv"
 

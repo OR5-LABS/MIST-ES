@@ -11,8 +11,7 @@ a cycle counter and a UART. The block RAMs connect directly to the synchronous m
 sw/build.sh coremark -n 10 -o build/cm.mem && ./sim.sh build/cm.mem    # same SoC in Verilator, no board
 ```
 
-The report is timed twice: by the cycle counter of the SoC, and by the PC, which records when each UART
-line arrives (`results/*.times.txt`).
+The report is timed twice: by the cycle counter of the SoC, and by the PC, from the arrival of the UART lines.
 
 `bench.sh` needs Vivado and `riscv-none-elf-gcc` on `PATH` and the board on USB. It stops if timing is not met.
 Clocks: 10 to 120 MHz in steps of 5. CoreMark runs for more than 10 seconds, as its rules require.

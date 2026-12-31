@@ -5,7 +5,7 @@ golden RV32IM ISA model, instruction by instruction.
   python tools/cosim.py --hex programs/build/smoke.hex \
       --sim sim/tb_mist_es
 
-Exit code 0 = traces match (RTL is ISA-correct); non-zero = mismatch.
+Exit code 0 = the traces of this program match; non-zero = mismatch.
 """
 import argparse, os, re, subprocess, sys
 

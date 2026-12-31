@@ -6,7 +6,8 @@
 set_property -dict {PACKAGE_PIN E3 IOSTANDARD LVCMOS33} [get_ports CLK100]
 create_clock -period 10.000 -name sys_clk_pin -waveform {0.000 5.000} -add [get_ports CLK100]
 
-# 50 MHz derived clock from BUFR ÷2 — constrain so P&R times SoC paths at 20 ns
+# The 50 MHz clock comes from a PLL, and Vivado derives it from sys_clk_pin. The next line
+# is for a version with a clock divider (u_clkdiv).
 create_generated_clock -name clk_50 -source [get_ports CLK100] -divide_by 2 [get_pins u_clkdiv/O]
 
 # Reset push-button (active-low on Arty)

@@ -1,6 +1,6 @@
 // ============================================================================
 // mist_es_branch.sv — conditional-branch comparator (shared leaf cell).
-// Given a decoded branch op and the two (already-forwarded) operands, decides
+// Given funct3 of the branch and the two operands, decides
 // whether the branch is taken. Purely combinational.
 // ============================================================================
 `include "mist_es_pkg.sv"

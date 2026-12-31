@@ -1,6 +1,6 @@
 /*
  * dhry.h — Dhrystone 2.1 type and macro definitions
- * Adapted for bare-metal RISC-V (three_sipp_esr SoC).
+ * Adapted for bare-metal RISC-V (benchmark SoC of MIST-ES).
  * Dhrystone was written by R. P. Weicker.
  */
 #ifndef DHRY_H
@@ -58,7 +58,7 @@ uint32_t read_mtime(void);
 #define NUMBER_OF_RUNS 500000
 #endif
 
-/* --- Clock frequency (100 MHz for three_sipp_esr FPGA / 50 MHz sim mtime) --------- */
+/* --- Clock frequency (default; the report does not use it) ------------------------- */
 #ifndef CLK_FREQ_HZ
 #define CLK_FREQ_HZ 100000000
 #endif

@@ -2,62 +2,64 @@
 
 # MIST-ES
 
+**Compact multi-cycle RV32IMC core with optional User mode and memory protection, for embedded control and small FPGA systems**
+
 <p align="center">
-  <img src="https://img.shields.io/badge/ISA-RV32IMC-green" alt="ISA"/>
-  <img src="https://img.shields.io/badge/Extensions-Zicsr%20%7C%20Zifencei%20%7C%20Zicntr-blue" alt="Extensions"/>
+  <img src="https://img.shields.io/badge/ISA-RV32IMC-orange" alt="ISA"/>
+  <img src="https://img.shields.io/badge/Pipeline-Multi--cycle-purple" alt="Pipeline"/>
+  <img src="https://img.shields.io/badge/CoreMark%2FMHz-1.84-0969da" alt="CoreMark/MHz"/>
+  <img src="https://img.shields.io/badge/DMIPS%2FMHz-0.75-0969da" alt="DMIPS/MHz"/>
+  <img src="https://img.shields.io/badge/Artix--7-120%20MHz-0969da" alt="Artix-7 clock"/>
+  <a href="https://github.com/OR5-LABS/MIST-ES/actions/workflows/ci.yml"><img src="https://github.com/OR5-LABS/MIST-ES/actions/workflows/ci.yml/badge.svg" alt="CI"/></a>
   <img src="https://img.shields.io/badge/License-MIT-green" alt="License"/>
-  <a href="https://www.linkedin.com/company/open-risc-v/"><img src="https://img.shields.io/badge/LinkedIn-Follow-0077B5" alt="LinkedIn Follow"/></a>
-  <a href="https://or5.org"><img src="https://img.shields.io/badge/Visit-or5.org-brightgreen?logo=google-chrome" alt="Visit or5.org"/></a>
+  <a href="https://www.linkedin.com/company/open-risc-v/"><img src="https://img.shields.io/badge/LinkedIn-Follow-0077B5" alt="LinkedIn"/></a>
+  <a href="https://or5.org"><img src="https://img.shields.io/badge/Visit-or5.org-brightgreen" alt="or5.org"/></a>
 </p>
 
 </div>
 
-A compact **RV32IMC** core for embedded control planes, secure boot ROMs and resource-constrained FPGA soft-cores.
-
-![diagram](diagram.svg)
-
----
+![Block diagram of MIST-ES: fetch, execute, memory, multiply and divide, with registers, CSRs and memory protection](diagram.svg)
 
 ## Overview
 
+MIST-ES executes one instruction at a time in a small state machine and runs from ordinary synchronous memories. Two configurations are built from the same source: the default Machine-mode core of 1,793 LUTs, and `SECURE` with User mode, physical memory protection and an error-correcting register file.
+
 | | |
 | :--- | :--- |
-| **ISA** | `RV32IMC_Zicsr_Zifencei_Zicntr` |
-| **Microarchitecture** | Multi-cycle FSM, non-pipelined, deterministic |
-| **Privilege Modes** | Machine (M); optional User (U) in `SECURE` configuration |
-| **Bus Interfaces** | Native ports for synchronous memory, with wait states + AXI4-Lite master/slave bridge |
-| **Debug** | RISC-V External Debug via JTAG (debug spec 0.13, DTM + DM) |
+| **ISA** | `RV32IMC_Zicsr_Zifencei`, counters `cycle` and `instret` |
+| **Microarchitecture** | Multi-cycle, non-pipelined: ALU, branch and jump 2 cycles, load 3, multiply 4 |
+| **Memory protection** | 8 PMP regions with Smepmp (`SECURE`) |
+| **Register file** | 32 × 32 bits; SECDED (39, 32) code with `SECURE` |
+| **Privilege modes** | Machine (M); Machine and User (U) with `SECURE` |
+| **Interrupts** | Machine timer, software and external |
+| **Memory interface** | Separate instruction and data ports for synchronous memories, with a wait input; AXI4-Lite master adapter |
+| **Debug** | RISC-V External Debug 0.13 over JTAG |
 | **Target FPGA** | Digilent Arty A7-100T |
-
----
 
 ## Features
 
-- **Misaligned loads and stores** complete in hardware as two memory accesses, without a trap
-- **Precise interrupts:** software, timer and external; one that a CSR write or `MRET` enables is taken before the next instruction
-- **Debugger functions:** halt, resume, single-step, register and CSR inspection, system-bus memory access
-- **PMP check of every word** of an instruction fetch, load or store, before any memory access (`SECURE`)
+- **Misaligned loads and stores** complete in hardware as two memory accesses
+- **Precise interrupts:** one that a CSR write or `MRET` enables is taken before the next instruction
+- **PMP check of every word** of a fetch, load or store: a denied load or store makes no memory access, and a denied instruction is not executed
 - **Smepmp rules:** Machine Mode Lockdown (`MML`), Machine Mode Whitelist Policy (`MMWP`), Rule Locking Bypass (`RLB`)
+- **Register error correction:** single-bit errors are corrected before the instruction uses the value (`SECURE`)
+- **Debugger functions:** halt, resume, single step, register and CSR access, memory access over the system bus
 - **Plain SystemVerilog** without proprietary IP
-
----
 
 ## Performance
 
-Measured on a Digilent Arty A7-100T, code and data in on-chip block RAM, GCC 14.2.0. CoreMark uses the unmodified EEMBC sources and runs for more than 10 seconds; Dhrystone is built without inlining.
+Measured on a Digilent Arty A7-100T, code and data in block RAM, GCC 14.2.0, `rv32im`, unmodified EEMBC CoreMark sources.
 
-| Benchmark | Default, 120 MHz | `SECURE`, 85 MHz |
-| :--- | :---: | :---: |
-| CoreMark, `rv32im` | **1.842 CoreMark/MHz**, 221 CoreMark | 1.646 CoreMark/MHz, 140 CoreMark |
-| Dhrystone 2.1 | **0.751 DMIPS/MHz**, 90.1 DMIPS | 0.639 DMIPS/MHz, 54.3 DMIPS |
+| Benchmark | Default, 120 MHz | Per MHz | `SECURE`, 85 MHz | Per MHz |
+| :--- | :---: | :---: | :---: | :---: |
+| CoreMark | **221.1** | 1.842 | **139.9** | 1.646 |
+| Dhrystone 2.1 | **90.2 DMIPS** | 0.752 | **54.4 DMIPS** | 0.639 |
 
-Board logs and the steps to reproduce the scores: [fpga/arty_bench/](fpga/arty_bench/).
-
----
+Steps to repeat the runs: [fpga/arty_bench/](fpga/arty_bench/README.md).
 
 ## FPGA Implementation
 
-Core only, placed and routed with AMD Vivado 2023.2 for the Artix-7 `xc7a100tcsg324-1` (slowest speed grade).
+The core in the benchmark SoC, placed and routed with AMD Vivado 2023.2 for the Artix-7 `xc7a100tcsg324-1`.
 
 | | Default | `SECURE` |
 | :--- | :---: | :---: |
@@ -67,118 +69,89 @@ Core only, placed and routed with AMD Vivado 2023.2 for the Artix-7 `xc7a100tcsg
 | DSP blocks | 4 | 4 |
 | Block RAM | 0 | 0 |
 
----
-
 ## Verification
 
 | Method | Default | `SECURE` |
 | :--- | :---: | :---: |
-| RISC-V architecture tests (`riscv-arch-test`, Sail reference) | **132 / 132** | **210 / 210** |
-| Random programs compared with Spike, instructions | 2,500,000 | 3,819,444 |
+| RISC-V architecture tests (Sail reference), `mtime` advancing every second clock | **132 / 132** | **210 / 210** |
+| Random programs with interrupts against Spike, 0 differences | 2,500,000 instructions | 3,819,444 instructions |
+| Formal proof of the PMP access rules | – | proved, 8 regions |
 | Upstream `riscv-tests` | 66 / 68 | 67 / 68 |
-| Formal proof: no access that the PMP or Smepmp rules deny | – | proved |
 
-The other `riscv-tests` programs need trigger registers or, in the default configuration, PMP. Details: [tests.md](tests.md).
+Full report: [tests.md](tests.md).
 
----
+## Getting Started
 
-## Memory Interface
-
-Two ports for memories that are read synchronously, such as FPGA block RAM. All signals are used on the rising clock edge.
-
-| Signals | Use |
-| :--- | :--- |
-| `imem_en`, `imem_addr` → `imem_rdata` | Instruction read: address in one cycle, data in the next |
-| `dmem_re`, `dmem_addr` → `dmem_rdata` | Data read, the same |
-| `dmem_we`, `dmem_be`, `dmem_addr`, `dmem_wdata` | Data write, at the end of the cycle |
-| `mem_stall` | 1 while the memory has not finished earlier accesses. The core waits, presents no new access, and takes read data in the first cycle with 0. Tie to 0 for a memory without wait states |
-
-The address of the next instruction goes out in the last cycle of the one before, so a synchronous memory costs no extra cycle. An instruction read and a data write can be presented in the same cycle.
-
----
-
-## Requirements
+### Requirements
 
 | Tool | Version | Purpose |
 | :--- | :--- | :--- |
-| **Icarus Verilog** | 12.0 or later | Core simulation (`iverilog` / `vvp`) |
-| **Python** | 3.10 or later | Test-program builders and co-simulation |
-| **RISC-V GCC** | 13.0 or later (`riscv-none-elf-*` or `riscv64-unknown-elf-*`) | Compiling SECURE (`archs`/`pmp`/`epmp`/`upriv`/`mml`) and FPGA test firmware |
+| **Icarus Verilog** | 12.0 or later | RTL simulation |
+| **RISC-V GCC** | 13.2 or later (`riscv-none-elf-*` or `riscv64-unknown-elf-*`) | Test programs, FPGA demo, benchmarks |
+| **Python** | 3.10 or later | Test programs and co-simulation |
 | **Vivado** | 2023.2 *(optional)* | FPGA builds |
 
-Set `RISCV_TC=/path/to/toolchain/bin` to point at a non-`PATH` toolchain.
+Set `RISCV_TC=/path/to/toolchain/bin` if the RISC-V compiler is not on `PATH`.
 
----
-
-## Build & Test
+### Build and test
 
 ```bash
 ./build.sh            # smoke test
-./build.sh cosim      # co-simulate against the golden RV32IM ISA model
-./build.sh rvfi       # RISC-V Formal Interface trace self-check
-./build.sh debug      # JTAG DTM + Debug Module bit-bang verification
-./build.sh debugs     # the same with the SECURE config
-./build.sh arch       # trap, interrupt, CSR and encoding rules
-./build.sh archs      # the same plus PMP and User mode rules, SECURE config
-./build.sh pmp        # SECURE config: User mode + PMP test program
-./build.sh epmp       # SECURE config: Smepmp (mseccfg) rules test
-./build.sh upriv      # SECURE config: U-mode CSR / MRET privilege checks
-./build.sh mml        # SECURE config: Smepmp Machine Mode Lockdown rules
-./build.sh ecc        # Register-file SECDED ECC unit test
-./build.sh rsel       # register numbers of all compressed instructions
-./build.sh axil       # AXI4-Lite bridge protocol validation
-./build.sh fpga       # FPGA SoC simulation (UART banner + LED blink)
-./build.sh clean      # remove build artifacts
-./tests/run_tests.sh  # full regression battery checked against tests/expected.txt
+./build.sh cosim      # smoke program against a Python model of RV32IM
+./build.sh rvfi       # check of the RVFI trace
+./build.sh debug      # JTAG debugging; debugs: with SECURE
+./build.sh arch       # trap, interrupt and CSR rules; archs: with SECURE, PMP and User mode rules added
+./build.sh pmp        # SECURE: User mode and PMP
+./build.sh epmp       # SECURE: Machine Mode Whitelist Policy
+./build.sh mml        # SECURE: Machine Mode Lockdown and Rule Locking Bypass
+./build.sh upriv      # SECURE: CSR and MRET rules in User mode
+./build.sh ecc        # error correction of the register file
+./build.sh rsel       # early register numbers of all 16-bit codes
+./build.sh axil       # smoke program over the AXI4-Lite adapter
+./build.sh fpga       # demo SoC: UART text and LED
+./tests/run_tests.sh  # all targets against tests/expected.txt
 ```
 
-`make` runs the smoke test; `make help` lists the shortcuts for the other scripts.
+## Configurations
 
-Every script exits non-zero unless the test prints its `PASS` verdict.
+`SECURE` is a parameter of the core and a compile-time define of the SoC (`-DMIST_ES_SECURE`):
 
----
-
-## Configuration Options
-
-MIST-ES ships in two build-time configurations, selected by the `SECURE` RTL parameter or compile-time define `-DMIST_ES_SECURE`:
-
-| Property / Feature | Default | SECURE |
+| | Default | `SECURE` |
 | :--- | :--- | :--- |
-| **Privilege Modes** | Machine (M) only | Machine (M) + User (U) |
-| **Memory Protection** | — | 8-region PMP + Smepmp (`mseccfg`: MML, MMWP, RLB) |
-| **Register File** | Plain 32×32-bit GPR | SECDED (39, 32) ECC; corrects single-bit errors |
-| **Loads and stores** | 3 and 2 cycles | 4 and 3 cycles (PMP check) |
-| **Target Use Case** | Smallest area footprint | Isolation, security, high reliability |
-| **`misa` U-bit** | Not set | Set (bit 20 = 1) |
-| **Locked PMP Regions** | — | Enforced on Machine mode as well |
+| Privilege modes | M | M and U, `misa` bit 20 set |
+| Memory protection | – | 8 PMP regions, Smepmp; locked regions apply to Machine mode as well |
+| Register file | 32 × 32 bits | SECDED (39, 32), corrects single-bit errors |
+| Aligned load / store | 3 / 2 cycles | 4 / 3 cycles |
 
----
+Memory ports, AXI4-Lite adapter and SoC memory maps: [docs/reference.md](docs/reference.md).
 
 ## Repository Layout
 
 ```
 MIST-ES/
 ├── rtl/
-│   ├── mist_es_core.sv         multi-cycle datapath & control FSM
+│   ├── mist_es_core.sv         datapath and control state machine
 │   ├── mist_es_soc.sv          minimal SoC wrapper (IMEM, DRAM, CLINT, tohost)
-│   ├── mist_es_debug.sv        JTAG DTM + RISC-V Debug Module (0.13 spec)
-│   ├── mist_es_axil.sv         AXI4-Lite master/slave adapter & SoC wrapper
-│   └── common/                 shared leaf cells (ALU, MulDiv, RegFile, RegFile ECC,
-│                               CSR, RVC, ImmGen, Branch, Decode, PMP)
-├── tb/                         testbenches (tb_mist_es.sv, RVFI, debug, ECC, AXI)
-├── tests/                      regression test runner and baseline
-│   ├── run_tests.sh            automated regression runner (checks against tests/expected.txt)
-│   ├── expected.txt            expected verdicts
-│   └── formal/                 proof of the PMP access rules
-├── verif/                      architecture tests and comparison with Spike: set-up and results
-├── fpga/                       FPGA top-level SoC wrapper, Digilent Arty A7-100T constraints, benchmarks (arty_bench/)
-├── programs/                   assembly smoke test builders
-├── sw/                         firmware, binary-to-hex utilities, bring-up tests
-└── tools/                      golden Python ISA model + co-simulation driver
+│   ├── mist_es_debug.sv        JTAG transport and RISC-V Debug Module
+│   ├── mist_es_axil.sv         AXI4-Lite master adapter and simulation SoC
+│   └── common/                 ALU, multiply/divide, register files, CSR file, decoder, PMP
+├── tb/                         testbenches
+├── tests/                      regression runner, baseline (expected.txt), PMP proof (formal/)
+├── verif/                      architecture tests and comparison with Spike
+├── fpga/                       demo SoC for the Arty A7-100T, benchmark SoC (arty_bench/)
+├── programs/                   generator of the smoke program
+├── sw/                         directed test programs, FPGA demo
+├── tools/                      Python RV32IM model and co-simulation
+└── docs/                       memory ports, bus adapter, memory maps
 ```
 
----
+## Documentation
+
+- [tests.md](tests.md): verification and test report
+- [docs/reference.md](docs/reference.md): memory ports, AXI4-Lite adapter, memory maps
+- [verif/README.md](verif/README.md): set-up of the architecture tests and the comparison with Spike
+- [fpga/arty_bench/README.md](fpga/arty_bench/README.md): benchmarks on the board
 
 ## License
 
-Released under the [MIT License](LICENSE) — free for commercial, research, and academic use.
+[MIT](LICENSE)

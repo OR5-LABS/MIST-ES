@@ -4,11 +4,11 @@
 //   iverilog -g2012 -DRISCV_FORMAL ... tb/tb_mist_es_rvfi.sv
 //   vvp sim/tb_mist_es_rvfi +IMEM=programs/build/smoke.hex
 //
-// Drives the smoke program and checks the fundamental riscv-formal invariants
-// on mist_es_core's RVFI port, proving the formal interface is wired correctly:
+// Drives the smoke program and checks rules of the trace on
+// mist_es_core's RVFI port:
 //   1. rvfi_order is contiguous (increments by exactly 1 per retire).
 //   2. PC consistency: rvfi_pc_wdata[n] == rvfi_pc_rdata[n+1] (holds across
-//      branches, jumps AND traps — the core riscv-formal liveness property).
+//      branches, jumps AND traps).
 //   3. rvfi_insn is never x; x0 writes carry wdata==0.
 // Reports RVFI: PASS / RVFI: FAIL.
 // ============================================================================

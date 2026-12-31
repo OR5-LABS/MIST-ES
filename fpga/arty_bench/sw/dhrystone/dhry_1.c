@@ -2,7 +2,7 @@
  * dhry_1.c — Dhrystone 2.1 main benchmark loop.
  * Reference: R. P. Weicker, "Dhrystone: A Synthetic Systems Programming
  *            Benchmark", CACM Vol. 27(10), October 1984.
- * Adapted for bare-metal RISC-V three_sipp_esr SoC.
+ * Adapted for bare-metal RISC-V, benchmark SoC of MIST-ES.
  */
 #include "dhry.h"
 #include <string.h>

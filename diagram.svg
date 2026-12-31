@@ -1,61 +1,58 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 430" font-family="Helvetica, Arial, sans-serif" font-size="14">
-<defs>
-<marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d62828"/></marker>
-<marker id="k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#444"/></marker>
-<marker id="o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#d35400"/></marker>
-</defs>
-<rect width="960" height="430" fill="#fff"/>
-<text transform="translate(30 215) rotate(-90)" text-anchor="middle" font-size="24" font-weight="bold" fill="#111">MIST-ES</text>
-<g transform="translate(30 0)">
-
-<!-- return arcs -->
-<path d="M500 70 V44 H100 V150" fill="none" stroke="#d62828" stroke-width="2.5" marker-end="url(#r)"/>
-<text x="300" y="38" text-anchor="middle" fill="#d62828" font-weight="bold">LOAD done → next instruction</text>
-<path d="M300 150 C285 90 150 90 125 150" fill="none" stroke="#d62828" stroke-width="2.5" marker-end="url(#r)"/>
-<text x="222" y="82" text-anchor="middle" font-size="11" fill="#d62828" font-weight="bold">ALU / branch / jump / store / CSR / trap</text>
-<path d="M500 294 V405 H165 V212" fill="none" stroke="#d62828" stroke-width="2.5" marker-end="url(#r)"/>
-<text x="330" y="421" text-anchor="middle" fill="#d62828" font-weight="bold">MD done → next instruction</text>
-
-<!-- forward transitions -->
-<line x1="182" y1="180" x2="248" y2="180" stroke="#111" stroke-width="2.5" marker-end="url(#k)"/>
-<line x1="352" y1="162" x2="446" y2="115" stroke="#111" stroke-width="2.5" marker-end="url(#k)"/>
-<text x="394" y="130" text-anchor="end" font-size="13" font-weight="bold" fill="#111">load</text>
-<line x1="337" y1="208" x2="446" y2="245" stroke="#111" stroke-width="2.5" marker-end="url(#k)"/>
-<text x="386" y="246" text-anchor="end" font-size="13" font-weight="bold" fill="#111">mul / div</text>
-
-<!-- states -->
-<rect x="78" y="150" width="104" height="60" rx="8" fill="#dff0d8" stroke="#4a9d3f" stroke-width="2.5"/>
-<text x="130" y="186" text-anchor="middle" font-size="18" font-weight="bold">FETCH</text>
-<rect x="248" y="150" width="104" height="60" rx="8" fill="#fff2cc" stroke="#c9a227" stroke-width="2.5"/>
-<text x="300" y="186" text-anchor="middle" font-size="18" font-weight="bold">EXEC</text>
-<rect x="448" y="70" width="104" height="60" rx="8" fill="#cfe2f3" stroke="#4a82b8" stroke-width="2.5"/>
-<text x="500" y="105" text-anchor="middle" font-size="18" font-weight="bold">LOAD</text>
-<rect x="448" y="234" width="104" height="60" rx="8" fill="#cfe2f3" stroke="#4a82b8" stroke-width="2.5"/>
-<text x="500" y="269" text-anchor="middle" font-size="18" font-weight="bold">MD</text>
-
-<!-- attached units -->
-<rect x="660" y="70" width="250" height="56" rx="4" fill="#fff" stroke="#444" stroke-width="1.5" stroke-dasharray="5 3"/>
-<text x="785" y="103" text-anchor="middle" font-weight="bold">DRAM / CLINT / MMIO</text>
-<line x1="554" y1="92" x2="658" y2="92" stroke="#444" stroke-width="1.5" marker-start="url(#k)" marker-end="url(#k)"/>
-<path d="M352 168 H590 V112 H658" fill="none" stroke="#444" stroke-width="1.5" marker-end="url(#k)"/>
-<text x="500" y="162" text-anchor="middle" font-size="12" font-weight="bold" fill="#444">store</text>
-
-<rect x="715" y="236" width="140" height="56" rx="4" fill="#5cc15a" stroke="#2f7d2c" stroke-width="1.5"/>
-<text x="785" y="269" text-anchor="middle" font-weight="bold">Mul/Div unit</text>
-<line x1="554" y1="264" x2="713" y2="264" stroke="#444" stroke-width="1.5" stroke-dasharray="4 3" marker-start="url(#k)" marker-end="url(#k)"/>
-
-<rect x="30" y="300" width="125" height="46" rx="4" fill="#fff" stroke="#444" stroke-width="1.5" stroke-dasharray="5 3"/>
-<text x="92" y="328" text-anchor="middle" font-weight="bold">IMEM</text>
-<line x1="100" y1="212" x2="100" y2="298" stroke="#444" stroke-width="1.5" marker-start="url(#k)" marker-end="url(#k)"/>
-<rect x="220" y="300" width="160" height="46" rx="4" fill="#d98cf5" stroke="#8e44ad" stroke-width="1.5"/>
-<text x="300" y="328" text-anchor="middle" font-weight="bold">GPR · CSR · PMP</text>
-<line x1="300" y1="212" x2="300" y2="298" stroke="#444" stroke-width="1.5" marker-start="url(#k)" marker-end="url(#k)"/>
-
-<rect x="660" y="158" width="250" height="44" rx="4" fill="#eee" stroke="#d35400" stroke-width="1.5"/>
-<text x="785" y="185" text-anchor="middle" font-weight="bold" fill="#111">JTAG debug (halt / step)</text>
-<line x1="658" y1="188" x2="354" y2="188" stroke="#d35400" stroke-width="1.5" stroke-dasharray="4 3" marker-start="url(#o)" marker-end="url(#o)"/>
-<text x="505" y="205" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#d35400">halt / step / reg</text>
-<line x1="785" y1="156" x2="785" y2="128" stroke="#d35400" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#o)"/>
-<text x="794" y="146" text-anchor="start" font-size="11" font-weight="bold" fill="#d35400">SBA</text>
-</g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 414" font-family="Helvetica, Arial, sans-serif" font-size="14" role="img" aria-label="MIST-ES core">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#475569"/></marker><marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#b45309"/></marker></defs>
+<rect width="1000" height="414" fill="#ffffff"/>
+<rect x="20" y="20" width="960" height="273" rx="10" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5"/>
+<text x="36" y="44" font-weight="bold" fill="#0f172a">MIST-ES core</text>
+<rect x="40.0" y="78.0" width="210.5" height="91.0" rx="6" fill="#eff6ff" stroke="#1d4ed8" stroke-width="1.5"/>
+<text x="145.2" y="100.0" text-anchor="middle" font-weight="bold" fill="#0f172a">Fetch</text>
+<text x="145.2" y="119.0" text-anchor="middle" font-size="12" fill="#334155">instruction word</text>
+<text x="145.2" y="136.0" text-anchor="middle" font-size="12" fill="#334155">16-bit expander</text>
+<rect x="276.5" y="78.0" width="210.5" height="91.0" rx="6" fill="#eff6ff" stroke="#1d4ed8" stroke-width="1.5"/>
+<text x="381.8" y="100.0" text-anchor="middle" font-weight="bold" fill="#0f172a">Execute</text>
+<text x="381.8" y="119.0" text-anchor="middle" font-size="12" fill="#334155">decode, register read</text>
+<text x="381.8" y="136.0" text-anchor="middle" font-size="12" fill="#334155">ALU, branches</text>
+<text x="381.8" y="153.0" text-anchor="middle" font-size="12" fill="#334155">CSRs, traps</text>
+<line x1="252.5" y1="123.5" x2="274.5" y2="123.5" stroke="#475569" stroke-width="1.5" marker-end="url(#a)"/>
+<rect x="513.0" y="78.0" width="210.5" height="91.0" rx="6" fill="#eff6ff" stroke="#1d4ed8" stroke-width="1.5"/>
+<text x="618.2" y="100.0" text-anchor="middle" font-weight="bold" fill="#0f172a">Memory</text>
+<text x="618.2" y="119.0" text-anchor="middle" font-size="12" fill="#334155">loads</text>
+<text x="618.2" y="136.0" text-anchor="middle" font-size="12" fill="#334155">misaligned accesses</text>
+<rect x="749.5" y="78.0" width="210.5" height="91.0" rx="6" fill="#eff6ff" stroke="#1d4ed8" stroke-width="1.5"/>
+<text x="854.8" y="100.0" text-anchor="middle" font-weight="bold" fill="#0f172a">Multiply, divide</text>
+<text x="854.8" y="119.0" text-anchor="middle" font-size="12" fill="#334155">32-bit integer</text>
+<path d="M381.8 170.0 V185.0 H854.8" fill="none" stroke="#475569" stroke-width="1.5"/>
+<line x1="618.2" y1="185.0" x2="618.2" y2="171.0" stroke="#475569" stroke-width="1.5" marker-end="url(#a)"/>
+<line x1="854.8" y1="185.0" x2="854.8" y2="171.0" stroke="#475569" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M854.8 76 V58 H145.2 V76" fill="none" stroke="#b45309" stroke-width="1.5" stroke-dasharray="5 3" marker-end="url(#r)"/>
+<line x1="381.8" y1="76" x2="381.8" y2="58" stroke="#b45309" stroke-width="1.5" stroke-dasharray="5 3"/>
+<line x1="618.2" y1="76" x2="618.2" y2="58" stroke="#b45309" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="500.0" y="52" text-anchor="middle" font-size="12" fill="#b45309">next instruction</text>
+<rect x="40.0" y="203.0" width="289.3" height="72.0" rx="6" fill="#f0fdf4" stroke="#15803d" stroke-width="1.5"/>
+<text x="184.7" y="225.0" text-anchor="middle" font-weight="bold" fill="#0f172a">Registers</text>
+<text x="184.7" y="244.0" text-anchor="middle" font-size="12" fill="#334155">32 × 32 bits</text>
+<text x="184.7" y="261.0" text-anchor="middle" font-size="12" fill="#334155">SECURE: SECDED (39, 32)</text>
+<rect x="355.3" y="203.0" width="289.3" height="72.0" rx="6" fill="#f0fdf4" stroke="#15803d" stroke-width="1.5"/>
+<text x="500.0" y="225.0" text-anchor="middle" font-weight="bold" fill="#0f172a">CSRs</text>
+<text x="500.0" y="244.0" text-anchor="middle" font-size="12" fill="#334155">machine-mode traps</text>
+<text x="500.0" y="261.0" text-anchor="middle" font-size="12" fill="#334155">cycle, instret</text>
+<rect x="670.7" y="203.0" width="289.3" height="72.0" rx="6" fill="#f0fdf4" stroke="#15803d" stroke-width="1.5"/>
+<text x="815.3" y="225.0" text-anchor="middle" font-weight="bold" fill="#0f172a">Memory protection</text>
+<text x="815.3" y="244.0" text-anchor="middle" font-size="12" fill="#334155">SECURE: 8 PMP regions</text>
+<text x="815.3" y="261.0" text-anchor="middle" font-size="12" fill="#334155">Smepmp, User mode</text>
+<rect x="20.0" y="339.0" width="220.5" height="55.0" rx="6" fill="#f1f5f9" stroke="#475569" stroke-width="1.5"/>
+<text x="130.2" y="361.0" text-anchor="middle" font-weight="bold" fill="#0f172a">Instruction memory</text>
+<text x="130.2" y="380.0" text-anchor="middle" font-size="12" fill="#334155">synchronous, wait input</text>
+<line x1="130.2" y1="295.0" x2="130.2" y2="337.0" stroke="#475569" stroke-width="1.5" marker-start="url(#a)" marker-end="url(#a)"/>
+<rect x="266.5" y="339.0" width="220.5" height="55.0" rx="6" fill="#f1f5f9" stroke="#475569" stroke-width="1.5"/>
+<text x="376.8" y="361.0" text-anchor="middle" font-weight="bold" fill="#0f172a">Data memory</text>
+<text x="376.8" y="380.0" text-anchor="middle" font-size="12" fill="#334155">synchronous, wait input</text>
+<line x1="376.8" y1="295.0" x2="376.8" y2="337.0" stroke="#475569" stroke-width="1.5" marker-start="url(#a)" marker-end="url(#a)"/>
+<rect x="513.0" y="339.0" width="220.5" height="55.0" rx="6" fill="#f1f5f9" stroke="#475569" stroke-width="1.5"/>
+<text x="623.2" y="361.0" text-anchor="middle" font-weight="bold" fill="#0f172a">Interrupts</text>
+<text x="623.2" y="380.0" text-anchor="middle" font-size="12" fill="#334155">timer, software, external</text>
+<line x1="623.2" y1="295.0" x2="623.2" y2="337.0" stroke="#475569" stroke-width="1.5" marker-start="url(#a)" />
+<rect x="759.5" y="339.0" width="220.5" height="55.0" rx="6" fill="#f1f5f9" stroke="#475569" stroke-width="1.5"/>
+<text x="869.8" y="361.0" text-anchor="middle" font-weight="bold" fill="#0f172a">Debug Module</text>
+<text x="869.8" y="380.0" text-anchor="middle" font-size="12" fill="#334155">JTAG, debug spec 0.13</text>
+<line x1="869.8" y1="295.0" x2="869.8" y2="337.0" stroke="#475569" stroke-width="1.5" marker-start="url(#a)" marker-end="url(#a)"/>
 </svg>

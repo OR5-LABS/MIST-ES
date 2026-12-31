@@ -2,9 +2,9 @@
 # mist_es_arty_a7.tcl — Vivado batch flow to a BITSTREAM for the Arty A7-100T.
 #   vivado -mode batch -source mist_es_arty_a7.tcl -tclargs <BUILD_DIR>
 #
-# Before running, build the demo firmware and copy it into <BUILD_DIR> as
-# firmware.mem (the RAM $readmemh init):
-#   cd sw && ./build_fpga_hello.sh && cp firmware.mem <BUILD_DIR>/firmware.mem
+# Before running, build the demo firmware (the RAM $readmemh init); it is read from
+# sw/firmware.mem:
+#   cd sw && ./build_fpga_hello.sh
 # =============================================================================
 set fpga_dir  [file normalize [file dirname [info script]]]
 set build_dir [file normalize [expr {[llength $argv] >= 1 ? [lindex $argv 0] : "$fpga_dir/build"}]]

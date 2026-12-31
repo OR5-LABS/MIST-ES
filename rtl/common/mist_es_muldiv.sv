@@ -36,8 +36,7 @@ module mist_es_muldiv
 
   // ---- multiply: combinational 64-bit product on latched operands ----------
   // We use exactly 33 bits for the multiplier operands. A 33x33 signed multiply 
-  // maps directly to 4 DSP48E1 slices, reducing DSP usage from 12 to 4 and vastly
-  // improving Fmax.
+  // maps to 4 DSP48E1 slices.
   logic is_signed_a, is_signed_b;
   always_comb begin
     unique case (op_q)

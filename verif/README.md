@@ -1,8 +1,8 @@
 # Verification of MIST-ES against reference models
 
-Runs the RISC-V Architectural Certification Tests on the RTL in simulation. The tests check
-themselves; their expected values come from the Sail reference model. They are directed tests,
-not a full verification. The comparison with Spike uses random programs. Results are in `results/`, each with the commit it belongs to.
+Runs the tests of `riscv-arch-test` (RISC-V Architectural Certification Tests) on the RTL in simulation. The tests check
+themselves; their expected values come from the Sail reference model.
+The comparison with Spike uses random programs.
 
 | Path | Purpose |
 |---|---|
@@ -26,7 +26,7 @@ verif/act/run.sh $W/vt/obj/vtop $W/actwork/mist-es/elfs $W/results
 With `SECURE=1` the tests are in `$W/actwork/mist-es-secure/elfs`.
 
 The bench advances `mtime` every second clock cycle: `Sm_Zicntr_mtime` allows 100 ticks between a write of
-`mtime` and its use, and this core takes several cycles for each instruction.
+`mtime` and the read of `time`, which traps and is answered by the trap handler of the test.
 
 Comparison with Spike (`7d673bdd2582a39e39d128167c80d0e068124f5d`, built as static libraries):
 

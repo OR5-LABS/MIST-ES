@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # =============================================================================
-# run_utilization.sh — Master FPGA Resource Utilization & Timing Benchmark Runner
+# run_utilization.sh — FPGA resource and timing reports
 #
-# Runs Vivado 2023.2 synthesis for MIST-ES Core and SoC in both Default
-# (Machine Mode) and SECURE (M+U, PMP/ePMP, ECC) configurations.
+# Runs Vivado 2023.2 for the MIST-ES core (synthesis only) and the demo SoC (placed and
+# routed), each Default (Machine mode) and SECURE (M+U, PMP/ePMP, ECC). The published
+# figures come from fpga/arty_bench/.
 # =============================================================================
 set -e
 

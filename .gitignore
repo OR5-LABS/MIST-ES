@@ -66,3 +66,5 @@ sw/firmware.mem
 # test runner outputs (tests/run_tests.sh)
 /build/
 
+# Output of test and benchmark runs
+results/

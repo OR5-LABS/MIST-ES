@@ -15,7 +15,7 @@ module mist_es_csr
   // bits[31:30]; extension bit = (letter - 'A'): I=8, M=12, C=2, F=5, X=23.
   parameter logic [XLEN-1:0] MISA_VAL =
       (32'b01 << 30) | (1 << 8) /*I*/ | (1 << 12) /*M*/,
-  // Security options (default OFF -> M-mode-only cores are byte-identical):
+  // Security options (default OFF: M-mode only):
   parameter bit U_MODE      = 1'b0,   // add User privilege mode + misa[U]
   parameter int PMP_REGIONS = 0,      // number of PMP regions (0 = no PMP)
   // Writable mie bits: MEIE (11), MTIE (7), MSIE (3). A core without an interrupt input
@@ -167,7 +167,7 @@ module mist_es_csr
       CSR_MINSTRET, 12'hC02 : csr_rdata = minstret_lo;
       CSR_MINSTRETH,12'hC82 : csr_rdata = minstret_hi;
       CSR_MVENDORID: csr_rdata = '0;
-      CSR_MARCHID  : csr_rdata = 32'h41535452;   // "ASTR"
+      CSR_MARCHID  : csr_rdata = 32'h41535452;   // chosen by this implementation
       CSR_MHARTID  : csr_rdata = '0;
       default      : csr_rdata = '0;
     endcase

@@ -1,4 +1,4 @@
-// tb_mist_es_axil.sv — run the smoke through a real AXI4-Lite master<->slave link.
+// tb_mist_es_axil.sv — run the smoke over the AXI4-Lite master and the simple slave of mist_es_axil.sv.
 `timescale 1ns/1ps
 module tb_mist_es_axil;
   logic clk=1'b0; always #5 clk=~clk;

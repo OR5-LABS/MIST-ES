@@ -4,8 +4,8 @@
 //   iverilog -g2012 ... rtl/mist_es_debug.sv ... tb/tb_mist_es_debug.sv
 //   vvp sim/tb_mist_es_debug
 //
-// Bit-bangs the JTAG TAP exactly as OpenOCD would and exercises the full debug
-// flow against a free-running counter loop in IMEM:
+// Bit-bangs the JTAG TAP and exercises the debug functions
+// against a free-running counter loop in IMEM:
 //   1. read IDCODE
 //   2. dmactive, then haltreq  → poll dmstatus.allhalted
 //   3. read GPR x1 (loop counter, must be progressing)
@@ -13,6 +13,7 @@
 //   5. write GPR x31, read back
 //   6. write memory word via System Bus Access, read back
 //   7. resume → poll dmstatus.allrunning, confirm the counter advanced
+//   8. single-step, also with a pending interrupt and with an instruction that traps
 // Reports DEBUG: PASS / DEBUG: FAIL.
 // ============================================================================
 `timescale 1ns/1ps

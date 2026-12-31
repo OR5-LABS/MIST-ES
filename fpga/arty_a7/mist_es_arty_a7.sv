@@ -2,11 +2,8 @@
 // Device: xc7a100tcsg324-1.
 //
 // Clock strategy:
-//   BUFR ÷2 cannot drive BRAMs across multiple clock regions. With 128 KB
-//   BRAM (32 tiles spanning multiple regions), we use PLLE2_BASE to generate
-//   50 MHz, buffered by BUFG for global reach. This avoids any MMCM licence
-//   issues (PLLE2_BASE is freely available on all Artix-7 devices) and gives
-//   comfortable positive WNS at 50 MHz.
+//   PLLE2_BASE generates 50 MHz, buffered by BUFG: the 128 KB of block RAM (32 tiles)
+//   span several clock regions, and a BUFG reaches all of them.
 //
 //   CLK100        E3   100 MHz board oscillator (input)
 //   clk_50        ---  50 MHz after PLLE2_BASE + BUFG (used by SoC)
@@ -37,7 +34,6 @@ module mist_es_arty_a7 #(
 );
 
   // ---- 100 MHz → 50 MHz via PLLE2_BASE + BUFG ------------------------------
-  // PLLE2_BASE is available on all Artix-7 devices without additional licence.
   // Its CLKOUT0 drives a BUFG (global clock buffer), which unlike BUFR can
   // reach BRAMs placed in any clock region across the device.
   // VCO = 100 * 10 / 1 = 1000 MHz ; CLKOUT0 = 1000 / 20 = 50 MHz.
