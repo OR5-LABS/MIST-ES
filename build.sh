@@ -180,6 +180,16 @@ if [[ "$ACTION" == "axil" ]]; then
     $CELLS "$R/mist_es_core.sv" "$R/mist_es_debug.sv" "$R/mist_es_axil.sv" tb/tb_mist_es_axil.sv
   "$VVP" sim/tb_mist_es_axil +IMEM=programs/build/smoke.hex | tee sim/axil.log
   check_verdict axil sim/axil.log '^\[TB\] PASS'
+  # a memory that accepts address and data independently: address first, data first, any order
+  "$IVL" -g2012 -I "$C" -I "$R" -o sim/tb_mist_es_axil_wait \
+    $CELLS "$R/mist_es_core.sv" "$R/mist_es_axil.sv" tb/tb_mist_es_axil_wait.sv
+  : > sim/axil_wait.log; ok=0
+  for o in 0 1 2; do for s in 1 2 3 4; do
+    "$VVP" sim/tb_mist_es_axil_wait +IMEM=programs/build/smoke.hex +ORDER=$o +SEED=$s > sim/axil_wait1.log
+    cat sim/axil_wait1.log >> sim/axil_wait.log; ! grep -q '^\[TB\] PASS' sim/axil_wait1.log || ok=$((ok+1))
+  done; done
+  echo "AXI4-Lite with independent address and data: $ok of 12 wait patterns correct"
+  [[ $ok == 12 ]] && echo "[TB] PASS (AXI4-Lite, waits)" || { echo "[TB] FAIL (AXI4-Lite, waits)"; exit 1; }
   exit 0
 fi
 

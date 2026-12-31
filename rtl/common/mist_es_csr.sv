@@ -167,7 +167,7 @@ module mist_es_csr
       CSR_MINSTRET, 12'hC02 : csr_rdata = minstret_lo;
       CSR_MINSTRETH,12'hC82 : csr_rdata = minstret_hi;
       CSR_MVENDORID: csr_rdata = '0;
-      CSR_MARCHID  : csr_rdata = 32'h41535452;   // chosen by this implementation
+      CSR_MARCHID  : csr_rdata = '0;
       CSR_MHARTID  : csr_rdata = '0;
       default      : csr_rdata = '0;
     endcase

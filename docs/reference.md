@@ -21,7 +21,7 @@ instruction read and a data write can be presented in the same cycle.
 | Property | Behaviour |
 | :--- | :--- |
 | Order | One transaction at a time; a store goes before the fetch presented with it |
-| Write | Address and data are presented together; the slave accepts both in the same cycle |
+| Write | Address and data are presented together; the slave accepts them in any order |
 | Responses | The core goes on with `RVALID` and `BVALID`; `RRESP` and `BRESP` are not evaluated |
 | Interrupt inputs and debug port of the core | Tied off inside the adapter |
 

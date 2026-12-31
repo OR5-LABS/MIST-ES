@@ -4,7 +4,7 @@
 
 MIST-ES is a multi-cycle RV32IMC core with Zicsr, Zifencei and the counters `cycle` and `instret`. The default configuration has Machine mode; `SECURE` adds
 User mode, 8 PMP regions with Smepmp, and a register file with error correction. The results belong to RTL commit `b8ec53e`; later
-commits change only comments in `rtl/`.
+commits change comments, the ID register `marchid`, which reads zero, the debug module and the AXI4-Lite adapter.
 
 | Test | What it checks | Default | `SECURE` | Section |
 | :--- | :--- | :--- | :--- | :---: |
@@ -30,7 +30,7 @@ with `tests/expected.txt`. All 15 targets pass, with no FAIL line.
 | `sim` | default | Smoke program: ALU, multiply, divide, branches, loads, stores, CSR access, trap and return | 1 | pass |
 | `cosim` | default | The 142 retired instructions of the smoke program against a Python model of RV32IM | 1 | pass |
 | `rvfi` | default | Retirement trace over 142 instructions: order, next address, `x0` | 2 | pass |
-| `debug` | default | JTAG debugging: halt, resume, register, CSR and memory access, single step | 2 | pass |
+| `debug` | default | JTAG debugging: halt, resume, register, CSR and memory access, block access, error reports, single step | 2 | pass |
 | `debugs` | `SECURE` | The same, and `dcsr.prv` and a fault in User mode | 2 | pass |
 | `arch` | default | Trap, interrupt, CSR and encoding rules, checks 0 to 9 of section 3 | 1 | pass |
 | `archs` | `SECURE` | The same and checks 10 to 20: PMP and User mode | 1 | pass |
@@ -40,7 +40,7 @@ with `tests/expected.txt`. All 15 targets pass, with no FAIL line.
 | `mml` | `SECURE` | `mseccfg.MML` and `RLB`: five rules of section 3 | 1 | pass |
 | `ecc` | register file | All 39 single-bit errors corrected and all 741 double-bit errors detected in a stored word, for 8 data values | 1 | pass |
 | `rsel` | decoder | Early register numbers against the full expansion for all 65,536 halfwords: 22,773 numbers of `rs1` and 10,432 of `rs2` compared | 1 | pass |
-| `axil` | default | Smoke program over the AXI4-Lite adapter and a memory slave | 2 | pass |
+| `axil` | default | Smoke program over the AXI4-Lite adapter: a simple memory, and a memory that accepts write address and data independently, with 12 patterns of random waits | 3 | pass |
 | `fpga` | default | Demo SoC: 28 characters over the UART, LED | 2 | pass |
 
 ## 3. Directed tests
@@ -83,6 +83,7 @@ with `tests/expected.txt`. All 15 targets pass, with no FAIL line.
 | 9 | A single step takes no pending interrupt |
 | 10 | A step over an instruction that traps ends at the trap handler |
 | 11 | `SECURE`: `dcsr.prv` shows User mode; a fetch without a PMP rule traps with cause 1 |
+| 12 | Debug module: 64-bit register access and memory commands are refused and reported in `abstractcs`; blocks of words written and read with automatic address increment; resume acknowledge; a register access to a running hart is reported |
 
 ## 4. RISC-V architecture tests
 

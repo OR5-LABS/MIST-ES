@@ -8,7 +8,8 @@
 //   * mist_es_axil_soc    : connects master <-> slave over real AXI4-Lite wires.
 //
 // The master ties off the interrupt inputs and the debug port of the core and does not evaluate
-// bresp and rresp. The slave gives awready and wready in the same cycle.
+// bresp and rresp. Write address and write data are accepted
+// independently.
 // ============================================================================
 `include "mist_es_pkg.sv"
 
@@ -45,6 +46,7 @@ module mist_es_axil_master
   typedef enum logic [2:0] { AX_IDLE, AX_AR, AX_R, AX_AW, AX_B } st_e;
   st_e st;
   logic        f_pend, d_pend, d_write;       // fetch / data access still to do
+  logic        aw_done, w_done;               // write address / write data accepted
   logic [31:0] f_addr, d_addr, d_wdata;
   logic [3:0]  d_be;
 
@@ -53,15 +55,15 @@ module mist_es_axil_master
   assign wdata   = d_wdata;
   assign wstrb   = d_be;
   assign arvalid = (st==AX_AR);
-  assign awvalid = (st==AX_AW);
-  assign wvalid  = (st==AX_AW);
+  assign awvalid = (st==AX_AW) && !aw_done;   // address and data are accepted independently
+  assign wvalid  = (st==AX_AW) && !w_done;
   assign bready  = (st==AX_B);
   assign rready  = (st==AX_R);
   assign mem_stall = f_pend || d_pend;
 
   always_ff @(posedge clk) begin
     if (rst) begin
-      st <= AX_IDLE; f_pend <= 1'b0; d_pend <= 1'b0;
+      st <= AX_IDLE; f_pend <= 1'b0; d_pend <= 1'b0; aw_done <= 1'b0; w_done <= 1'b0;
     end else begin
       if (imem_en) begin f_pend <= 1'b1; f_addr <= imem_addr; end
       if (dmem_re || dmem_we) begin
@@ -75,7 +77,12 @@ module mist_es_axil_master
                    if (d_pend) begin dmem_rdata <= rdata; d_pend <= 1'b0; end
                    else        begin imem_rdata <= rdata; f_pend <= 1'b0; end
                  end
-        AX_AW:   if (awready && wready) st <= AX_B;
+        AX_AW:   if ((aw_done || awready) && (w_done || wready)) begin
+                   st <= AX_B; aw_done <= 1'b0; w_done <= 1'b0;
+                 end else begin
+                   if (awready) aw_done <= 1'b1;
+                   if (wready)  w_done  <= 1'b1;
+                 end
         AX_B:    if (bvalid) begin st <= AX_IDLE; d_pend <= 1'b0; end
         default: st <= AX_IDLE;
       endcase
